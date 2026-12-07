@@ -1,0 +1,68 @@
+import { useEffect } from 'react'
+import { usePlotStore } from '../state/plotStore'
+import { isTypingTarget } from './keys'
+
+const SNAP_OPTIONS = [
+  { label: 'Off', value: 0 },
+  { label: '10 cm', value: 0.1 },
+  { label: '50 cm', value: 0.5 },
+  { label: '1 m', value: 1 }
+]
+
+export function Toolbar({ version }: { version: string }) {
+  const mode = usePlotStore((s) => s.mode)
+  const view = usePlotStore((s) => s.view)
+  const snapStep = usePlotStore((s) => s.snapStep)
+  const { startDrawing, cancelDrawing, toggleView, setSnapStep } = usePlotStore.getState()
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return
+      if (e.key === 't' || e.key === 'T') {
+        usePlotStore.getState().toggleView()
+        e.preventDefault()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const drawing = mode === 'draw-plot'
+
+  return (
+    <header className="toolbar">
+      <span className="brand">Garden Designer</span>
+      {version && <span className="version">v{version}</span>}
+
+      <div className="toolbar-group">
+        <button
+          type="button"
+          data-testid="draw-plot"
+          className={drawing ? 'active' : ''}
+          onClick={() => (drawing ? cancelDrawing() : startDrawing())}
+        >
+          {drawing ? 'Cancel drawing' : 'Draw plot'}
+        </button>
+        <button
+          type="button"
+          data-testid="top-view"
+          className={view === 'top' ? 'active' : ''}
+          title="Toggle top view (T)"
+          onClick={toggleView}
+        >
+          Top view
+        </button>
+        <label className="field-inline">
+          Snap
+          <select value={snapStep} onChange={(e) => setSnapStep(Number(e.target.value))} data-testid="snap">
+            {SNAP_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </header>
+  )
+}

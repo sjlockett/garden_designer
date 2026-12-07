@@ -1,0 +1,149 @@
+# Garden Designer: Project Plan (draft for review)
+
+## 1. Goal
+
+A Windows desktop app for designing a garden in 3D. You lay out the plot, place plants, beds, furniture and structures (greenhouses, sheds and so on), orbit around the design from above, and switch to a first-person mode to walk through it at eye level. All measurements are metric.
+
+---
+
+## 2. Recommended technology
+
+| Layer | Choice | Why |
+|---|---|---|
+| Desktop shell | **Electron** | Mature and well documented. Produces a normal Windows installer. Gives access to local files for save/load. |
+| Language | **TypeScript** | Catches mistakes early and keeps a growing codebase manageable. |
+| UI | **React** + a light component library | Suits panels, catalogues, property editors and toolbars. |
+| 3D | **Three.js** via **React Three Fiber** + **drei** | The standard web 3D stack. Gives orbit controls, first-person "pointer lock" controls, shadows, gizmos and model loading. |
+| State | **Zustand** with undo/redo history | Simple, fast, and easy to snapshot for undo and save. |
+| Build | **Vite** + **electron-builder** | Fast dev reloads and a one-command Windows installer. |
+| Tests | **Vitest** (logic) + **Playwright** (UI smoke tests) | |
+| 3D assets | Free **CC0** model packs (e.g. Kenney, Quaternius, Poly Haven), plus procedurally generated shapes | No licensing problems. Shapes we generate ourselves (beds, sheds, fences) can be resized exactly. |
+
+**Alternative:** a game engine (Godot 4) would give a more polished walk mode and nicer graphics with less effort. Building an editor-style UI (catalogues, property panels, numeric inputs) in it is clunkier, though. Since this is mostly a design tool with a walk mode added, the web stack is the better fit.
+
+**Tooling on your machine:** Node.js v26.14 (LTS) with npm 11.21, and Git 2.56. Both are installed (checked 2026-12-07).
+
+**Electron security:** the renderer runs with context isolation on and no Node.js access. File access (save, load, autosave, dialogs) goes only through a small IPC API in the main process, exposed via a preload script.
+
+---
+
+## 3. Core concepts
+
+- **Units:** 1 scene unit = 1 metre. The UI shows m and cm, and inputs accept either (e.g. `2.4 m`, `240 cm`). Areas are in m².
+- **Plot:** the garden boundary, drawn as a rectangle or a polygon with exact edge lengths. Can include the house wall as an edge.
+- **Objects:** everything placed in the garden is an object with type, position, rotation, size and type-specific properties. Examples: a plant's species and maturity, or a bed's height and material.
+- **Project file:** a single `.garden` JSON file, so it is easy to back up and version. It has a top-level `version` field from day one. When the format changes, migration functions upgrade older files on load, so old saves keep opening.
+- **Autosave:** every 2 minutes and after significant edits (debounced). Autosaves go to the app's data folder (`%APPDATA%/Garden Designer/autosave/`), with the last few kept per project. After a crash, the app offers to restore the newest autosave if it is more recent than the saved file.
+- **Terrain model (agreed 2026-12-07):** a regular **height grid** covering the plot, with 10 cm cells by default. You edit heights with tools that set a point, a level area (terrace) or a slope between two edges. These tools write into the grid. With a height grid:
+  - Objects find their ground height by reading the grid at their position.
+  - Ponds are dug by lowering the cells inside the pond outline.
+  - Patios, paths and decking are laid on the ground, or flatten it under themselves.
+  - Retaining walls and steps are placed where the height changes sharply.
+
+  The ground mesh is rebuilt from the grid and clipped to the plot boundary. Alternatives considered: a triangle mesh built from height points (smoother but much harder to edit and dig into), and flat terrace areas joined by slopes (simple, but can't do natural undulation).
+- **Performance target (proposed):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
+
+---
+
+## 4. Feature scope
+
+### Decisions (agreed 2026-12-07)
+- Stack: Electron + TypeScript + React + Three.js (agreed)
+- Visual style: clean low-poly / stylised for now
+- Irregular plot shapes **and slopes are required in the MVP**
+- Plants: generic types sized by height/spread are fine for now
+- Sun position/shade: nice-to-have, stays in Phase 2
+- House shown in the scene: **MVP**
+- Output: visual design only (no exports, shopping lists or costs)
+- Ponds: **added to the MVP**
+- Terrain: **height grid** (10 cm cells by default), as described in section 3
+
+### MVP (first usable version)
+1. **Plot setup:** draw an irregular polygon boundary with exact edge lengths (or start from a width × length rectangle). Ground type (lawn by default).
+   - **Terrain:** set heights at points or areas, creating slopes and level terraces. Retaining walls and steps between levels. Objects sit on the ground surface automatically.
+   - **House:** a simple house block placed on one boundary edge. You set its width, depth and height, plus where the back door and windows go.
+2. **Camera modes**
+   - *Design mode:* orbit, pan and zoom, plus a top-down 2D-style view toggle.
+   - *Walk mode:* first-person, WASD + mouse look, eye height about 1.65 m, collision with sheds, walls, fences and other solid objects. Esc returns to design mode.
+3. **Catalogue panel**, with categories:
+   - Plants: trees, shrubs, perennials, grasses, hedging (generic models scaled by height and spread)
+   - Beds: raised beds (timber/brick/sleeper) and ground-level borders, with drawn outlines
+   - Furniture: tables, chairs, benches, loungers, parasol
+   - Structures: shed, greenhouse, summerhouse, pergola, fence panels, walls
+   - Hard landscaping: patio, paths, decking, gravel areas (drawn as polygon shapes)
+   - Water: **ponds** drawn as an outline with set depth. The ground is excavated, and the pond gets a water surface, edging (stone/liner/decking) and optional marginal plants.
+4. **Placement and editing:** drag from the catalogue, snap to a grid (adjustable, e.g. 10 cm / 50 cm / 1 m), move/rotate gizmos, exact numeric dimensions in a properties panel, duplicate, delete.
+5. **Measuring:** dimension readouts on the selected object, and a tape-measure tool for any two points.
+6. **Undo/redo**, **save/load** to file, autosave.
+7. **Sun and shadows:** fixed nice-looking default lighting.
+
+### Phase 2
+- Curved edges for beds, paths, ponds and the boundary
+- Sun position by **location, date and time**, with real shadows (shows where shade falls)
+- Plant growth slider: "planting day" vs "in 5 years" sizes
+- Seasonal look (spring/summer/autumn/winter foliage)
+
+### Phase 3 (nice to have)
+- Real plant database (common + Latin names, mature size, sun/soil needs, flowering months)
+- Fountains and streams, lighting at night, day/night cycle
+- Importing your own 3D models (.glb)
+- More realistic visual style
+
+### Out of scope (for now)
+- Plan export (PNG/PDF), shopping lists, cost estimates
+
+---
+
+## 5. Architecture overview
+
+```
+src/
+  main/            Electron main process: windows, menus, file dialogs, save/load
+  renderer/
+    app/           React shell, layout, toolbars
+    scene/         Three.js scene: ground, lighting, sky, camera rigs (orbit + walk)
+    objects/       One module per object type: 3D builder, default props, property schema
+    catalogue/     Catalogue definitions and thumbnails
+    tools/         Select, place, draw-bed, measure tools
+    state/         Zustand store, undo/redo, project (de)serialisation
+    units/         Metric parsing and formatting
+  assets/          CC0 models and textures
+```
+
+Each object type is a self-contained module. Adding a new feature (e.g. a pond) means adding one module and a catalogue entry.
+
+---
+
+## 6. Milestones
+
+| # | Milestone | Outcome you can try |
+|---|---|---|
+| 0 | Project setup | App window opens with an empty 3D scene; installer builds |
+| 1 | Plot + camera | Draw an irregular plot, orbit around it, toggle top-down view |
+| 2 | Terrain + house | Add slopes and level terraces, place the house on the boundary |
+| 3 | Walk mode | Walk around the garden in first person, following the slopes, with collisions against the house, the plot boundary and retaining walls (collisions with placed objects are added in M4–5 as each type arrives) |
+| 4 | Placement system | Place, move, rotate, resize and delete objects on sloped ground, with grid snapping and undo |
+| 5 | Catalogue v1 | Plants, beds, furniture, shed, greenhouse, fences, patio/paths, retaining walls/steps |
+| 6 | Ponds | Draw ponds with depth, water surface and edging |
+| 7 | Measure + properties | Exact metric dimensions, tape-measure tool |
+| 8 | Save/load + polish | `.garden` files, autosave, keyboard shortcuts, Windows installer → **MVP done** |
+| 9+ | Phase 2 features | In priority order, as agreed with you |
+
+At the end of each milestone I'll run the tests and launch the app so you can check it.
+
+---
+
+### Progress
+- **Milestone 0 done (2026-12-07).** The app opens an empty 3D scene (a 20 × 20 m lawn with a 1 m grid and orbit controls). Units parsing and formatting are tested. `npm run dist` builds `release/Garden Designer-Setup-0.1.0.exe` (about 122 MB, mostly Electron itself).
+- **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
+
+---
+
+## 7. Open decisions
+
+Decisions so far are recorded in section 4. To confirm before the milestone that needs them:
+- **Running the installed app under Smart App Control** (before M8):
+  - Option 1: buy a code-signing certificate, or use Azure Trusted Signing (a monthly fee), and sign the installer.
+  - Option 2: switch Smart App Control off. It cannot be switched back on without reinstalling Windows.
+  - Option 3: keep running the app through `npm run dev` / `npm run preview` on this PC.
+- **Performance target** (before M4): is about 2,000 plants and 300 objects at 60 fps the right scale for your garden?

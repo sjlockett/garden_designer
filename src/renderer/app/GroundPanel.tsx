@@ -15,7 +15,9 @@ function flightText(info: FlightInfo): string {
       ? 'Not drawn: the edge is too short'
       : info.hiddenReason === 'drop-too-small'
         ? 'Not drawn: less than 5 cm drop'
-        : `${info.count} steps, ${formatLength(info.rise)} each`
+        : info.count === 1
+          ? `1 step, ${formatLength(info.rise)}`
+          : `${info.count} steps, ${formatLength(info.rise)} each`
   const warnings = info.warnings.map((w) => (w.kind === 'outside-plot' ? 'Runs outside the plot.' : `Runs into ${w.name}.`))
   return [head, ...warnings].join(' ')
 }

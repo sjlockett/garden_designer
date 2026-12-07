@@ -40,6 +40,12 @@ describe('GroundPanel', () => {
     expect(screen.getByTestId('flight-info-f1').textContent).toBe('2 steps, 11.3 cm each')
   })
 
+  it('says "step" for a one-step flight', () => {
+    usePlotStore.setState({ existing: { atHouse: -0.15, fall: 0.3 } })
+    render(<GroundPanel />)
+    expect(screen.getByTestId('flight-info-f1').textContent).toBe('1 step, 11.2 cm')
+  })
+
   it('updates the terrace list when a negative height is typed', async () => {
     const user = userEvent.setup()
     render(<GroundPanel />)

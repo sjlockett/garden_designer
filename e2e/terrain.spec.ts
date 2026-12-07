@@ -98,7 +98,7 @@ test('a corner dragged outside the plot is refused; a valid drag reshapes the pa
 
 test('add steps on the far edge', async () => {
   await page.getByTestId('add-steps-2').click()
-  await expect(page.locator('[data-testid^="flight-info-"]').first()).toHaveText(/\d steps, [\d.]+ cm each/)
+  await expect(page.locator('[data-testid^="flight-info-"]').first()).toHaveText(/^(1 step, [\d.]+ cm|\d+ steps, [\d.]+ cm each)$/)
 
   await page.getByTestId('top-view').click()
   await expect(page.getByTestId('top-view')).not.toHaveClass(/active/)

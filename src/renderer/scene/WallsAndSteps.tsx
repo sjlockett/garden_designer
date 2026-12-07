@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { deriveEdges, type FlightInfo, type WallRun } from '../terrain/edges'
+import type { Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
 import { buildWallGeometry, wallHigherDir } from './terrainMesh'
 import { useDesign } from './useDesign'
@@ -22,27 +23,38 @@ function Wall({ run, design }: { run: WallRun; design: Design }) {
   )
 }
 
+/** A box from `bottom` to `top`, centred on `centre` in plan, its width running along `along`. */
+function Block({ centre, along, width, depth, bottom, top }: {
+  centre: Point
+  along: Point
+  width: number
+  depth: number
+  bottom: number
+  top: number
+}) {
+  return (
+    <mesh
+      position={[centre.x, (bottom + top) / 2, centre.z]}
+      rotation-y={Math.atan2(-along.z, along.x)}
+      castShadow
+      receiveShadow
+    >
+      <boxGeometry args={[width, top - bottom, depth]} />
+      <meshStandardMaterial color={STEP_COLOUR} />
+    </mesh>
+  )
+}
+
 function Flight({ flight }: { flight: FlightInfo }) {
-  if (!flight.drawn || flight.treads.length === 0) return null
-  // Treads are solid blocks from the lowest ground level up to each tread's top.
-  const floor = flight.treads[0].height + flight.rise - flight.drop
+  const { riser } = flight
+  if (!flight.drawn || riser === null) return null
+  // The riser fills the wall cut up to the higher level; treads are solid blocks from the lower level up.
   return (
     <>
-      {flight.treads.map((t, i) => {
-        const height = t.height - floor
-        return (
-          <mesh
-            key={i}
-            position={[t.centre.x, floor + height / 2, t.centre.z]}
-            rotation-y={Math.atan2(-t.along.z, t.along.x)}
-            castShadow
-            receiveShadow
-          >
-            <boxGeometry args={[t.width, height, t.depth]} />
-            <meshStandardMaterial color={STEP_COLOUR} />
-          </mesh>
-        )
-      })}
+      <Block {...riser} />
+      {flight.treads.map((t, i) => (
+        <Block key={i} centre={t.centre} along={t.along} width={t.width} depth={t.depth} bottom={riser.bottom} top={t.height} />
+      ))}
     </>
   )
 }

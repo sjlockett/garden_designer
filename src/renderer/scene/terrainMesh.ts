@@ -1,10 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'three'
 import { inwardNormal, type Point } from '../plot/geometry'
-import type { WallRun } from '../terrain/edges'
+import { WALL_THICKNESS, type WallRun } from '../terrain/edges'
 import { existingHeightAt } from '../terrain/height'
 import type { Design, Terrace } from '../terrain/types'
-
-export const WALL_THICKNESS = 0.2
 
 const toVector2 = (p: Point): Vector2 => new Vector2(p.x, -p.z)
 

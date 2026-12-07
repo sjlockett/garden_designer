@@ -83,6 +83,19 @@ describe('deriveEdges walls', () => {
     }
   })
 
+  it('walls a side edge right up to the house corner it only touches', () => {
+    // Patio at −45 cm, ground level at −15 cm: a 30 cm drop at the house corner too.
+    const walls = deriveEdges(design([patio(-0.45)], 0)).walls
+    for (const edge of [RIGHT_EDGE, LEFT_EDGE]) {
+      const runs = runsOn(walls, 'patio', edge)
+      expect(runs).toHaveLength(1)
+      const zs = runs[0].samples.map((s) => s.p.z)
+      expect(Math.min(...zs)).toBeCloseTo(-4)
+      expect(Math.max(...zs)).toBeCloseTo(-1)
+    }
+    expect(runsOn(walls, 'patio', HOUSE_EDGE)).toHaveLength(0)
+  })
+
   it('marks the inside as lower for a sunken patio', () => {
     const runs = runsOn(deriveEdges(design([patio(-0.45)])).walls, 'patio', FAR_EDGE)
     expect(runs).toHaveLength(1)
@@ -136,6 +149,38 @@ describe('deriveEdges flights', () => {
     expect(xs.some((x) => Math.abs(x + 0.6) < 1e-9)).toBe(true)
   })
 
+  it('fills the cut with a riser from the lower level up to the higher one', () => {
+    const f = deriveEdges(design([patio(-0.15, [flight(FAR_EDGE, 4.4)])])).flights[0]
+    expect(f.riser).not.toBeNull()
+    const r = f.riser!
+    // Behind the wall line, on the higher (patio) side, as thick as a wall.
+    expect(r.centre.x).toBeCloseTo(0)
+    expect(r.centre.z).toBeCloseTo(-1.1)
+    expect(Math.abs(r.along.x)).toBeCloseTo(1)
+    expect(r.width).toBeCloseTo(1.2)
+    expect(r.depth).toBeCloseTo(0.2)
+    expect(r.bottom).toBeCloseTo(-0.375)
+    expect(r.top).toBeCloseTo(-0.15)
+  })
+
+  it('gives a one-step flight a riser and no treads', () => {
+    // Fall 0.3: the ground at the far edge is −26.25 cm, an 11.25 cm drop.
+    const f = deriveEdges(design([patio(-0.15, [flight(FAR_EDGE, 4.4)])], 0.3)).flights[0]
+    expect(f.drawn).toBe(true)
+    expect(f.count).toBe(1)
+    expect(f.treads).toEqual([])
+    expect(f.riser!.bottom).toBeCloseTo(-0.2625)
+    expect(f.riser!.top).toBeCloseTo(-0.15)
+    expect(f.riser!.width).toBeCloseTo(1.2)
+  })
+
+  it('puts the riser on the outside of a sunken terrace', () => {
+    const f = deriveEdges(design([patio(-0.6, [flight(FAR_EDGE, 4.4)])])).flights[0]
+    expect(f.riser!.centre.z).toBeCloseTo(-0.9)
+    expect(f.riser!.bottom).toBeCloseTo(-0.6)
+    expect(f.riser!.top).toBeCloseTo(-0.375)
+  })
+
   it('cuts the higher terrace wall for a flight on the lower terrace of a shared edge', () => {
     const lower = terrace('lower', box(-5, -1, 5, 2), -0.6, [flight(LOWER_SHARED_EDGE, 4.4)])
     const { walls, flights } = deriveEdges(design([patio(), lower]))
@@ -173,6 +218,7 @@ describe('deriveEdges flights', () => {
     expect(f.drawn).toBe(false)
     expect(f.hiddenReason).toBe('drop-too-small')
     expect(f.treads).toEqual([])
+    expect(f.riser).toBeNull()
   })
 
   it('hides a flight on a short edge and leaves the wall in place', () => {

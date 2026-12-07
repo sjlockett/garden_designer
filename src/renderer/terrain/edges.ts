@@ -6,6 +6,8 @@ import type { Design, StepFlight, Terrace } from './types'
 export type WallSample = { p: Point; bottom: number; top: number }
 export type WallRun = { terraceId: string; edgeIndex: number; samples: WallSample[]; lowerSide: 'outside' | 'inside' }
 export type Tread = { centre: Point; along: Point; width: number; depth: number; height: number }
+/** A solid block filling the flight's cut in the wall line, from the lower level up to the higher one. */
+export type Riser = { centre: Point; along: Point; width: number; depth: number; bottom: number; top: number }
 export type FlightWarning = { kind: 'outside-plot' } | { kind: 'into-terrace'; name: string }
 export type FlightInfo = {
   terraceId: string
@@ -16,6 +18,7 @@ export type FlightInfo = {
   rise: number
   drop: number
   treads: Tread[]
+  riser: Riser | null
   warnings: FlightWarning[]
 }
 export type DerivedEdges = { walls: WallRun[]; flights: FlightInfo[] }
@@ -28,10 +31,12 @@ const MIN_FLIGHT_EDGE = 0.6
 const ON_LINE = 1e-6
 const LANDING_PROBE = 0.05
 const SAME = 1e-9
+export const WALL_THICKNESS = 0.2
 
 type Edge = ReturnType<typeof edgeFrame> & { outside: Point }
 /** A drawn flight's span along its wall line, in plot coordinates. */
 type Cut = { a: Point; b: Point }
+type HouseLine = { left: Point; right: Point }
 type EdgeSample = { d: number; wall: (WallSample & { lowerSide: WallRun['lowerSide'] }) | null }
 
 const at = (e: Edge, d: number): Point => ({ x: e.start.x + e.dir.x * d, z: e.start.z + e.dir.z * d })
@@ -75,13 +80,22 @@ function deriveFlight(design: Design, t: Terrace, f: StepFlight): { info: Flight
   const base = { terraceId: t.id, flightId: f.id, drop }
   const hiddenReason = e.length < MIN_FLIGHT_EDGE ? 'edge-too-short' : drop < MIN_DROP ? 'drop-too-small' : null
   if (hiddenReason !== null) {
-    return { info: { ...base, drawn: false, hiddenReason, count: 0, rise: 0, treads: [], warnings: [] }, cut: null }
+    return { info: { ...base, drawn: false, hiddenReason, count: 0, rise: 0, treads: [], riser: null, warnings: [] }, cut: null }
   }
 
   const count = Math.ceil(drop / MAX_RISE)
   const rise = drop / count
   const higher = Math.max(t.height, outsideHeight)
   const lowerDir = t.height > outsideHeight ? e.outside : e.inward
+  const higherDir = t.height > outsideHeight ? e.inward : e.outside
+  const riser: Riser = {
+    centre: step(centre, higherDir, WALL_THICKNESS / 2),
+    along: { ...e.dir },
+    width,
+    depth: WALL_THICKNESS,
+    bottom: higher - drop,
+    top: higher
+  }
   const treads: Tread[] = []
   for (let k = 1; k < count; k++) {
     treads.push({
@@ -108,7 +122,7 @@ function deriveFlight(design: Design, t: Terrace, f: StepFlight): { info: Flight
   }
 
   return {
-    info: { ...base, drawn: true, hiddenReason: null, count, rise, treads, warnings },
+    info: { ...base, drawn: true, hiddenReason: null, count, rise, treads, riser, warnings },
     cut: { a: at(e, offset), b: at(e, offset + width) }
   }
 }
@@ -138,8 +152,12 @@ function cutIntervals(e: Edge, cuts: Cut[]): { from: number; to: number }[] {
   return merged
 }
 
-function deriveWalls(design: Design, t: Terrace, i: number, cuts: Cut[], onHouse: (p: Point) => boolean): WallRun[] {
+function deriveWalls(design: Design, t: Terrace, i: number, cuts: Cut[], house: HouseLine): WallRun[] {
   const e = terraceEdge(t, i)
+  const offLine = (p: Point): number => Math.abs((p.x - e.start.x) * e.inward.x + (p.z - e.start.z) * e.inward.z)
+  // Only an edge lying along the house wall loses its wall there; one that merely touches it at a corner keeps it.
+  const alongHouse = offLine(house.left) < ON_LINE && offLine(house.right) < ON_LINE
+  const onHouse = (p: Point): boolean => alongHouse && distanceToSegment(p, house.left, house.right) < ON_LINE
   const n = Math.max(1, Math.ceil(e.length / SAMPLE_SPACING))
   const gaps = cutIntervals(e, cuts)
   const insideGap = (d: number): boolean => gaps.some((g) => d > g.from + SAME && d < g.to - SAME)
@@ -177,7 +195,6 @@ function deriveWalls(design: Design, t: Terrace, i: number, cuts: Cut[], onHouse
 /** Retaining-wall runs and step flights implied by the terraces. */
 export function deriveEdges(design: Design): DerivedEdges {
   const house = houseWall(design.boundary, design.house)
-  const onHouse = (p: Point): boolean => distanceToSegment(p, house.left, house.right) < ON_LINE
 
   const flights: FlightInfo[] = []
   const cuts: Cut[] = []
@@ -191,7 +208,7 @@ export function deriveEdges(design: Design): DerivedEdges {
 
   const walls: WallRun[] = []
   for (const t of design.terraces) {
-    for (let i = 0; i < t.outline.length; i++) walls.push(...deriveWalls(design, t, i, cuts, onHouse))
+    for (let i = 0; i < t.outline.length; i++) walls.push(...deriveWalls(design, t, i, cuts, house))
   }
   return { walls, flights }
 }

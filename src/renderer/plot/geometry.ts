@@ -131,3 +131,121 @@ export function bounds(poly: Point[]): Bounds {
     maxZ: Math.max(...poly.map((p) => p.z))
   }
 }
+
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const lenSq = dx * dx + dz * dz
+  const t = lenSq <= EPS ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / lenSq))
+  return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz))
+}
+
+/** Where p lies relative to a polygon; within EPS of an edge counts as 'on-edge'. */
+export function pointInPolygon(p: Point, poly: Point[]): 'inside' | 'on-edge' | 'outside' {
+  const n = poly.length
+  let inside = false
+  for (let i = 0; i < n; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % n]
+    if (distanceToSegment(p, a, b) <= EPS) return 'on-edge'
+    if (a.z > p.z !== b.z > p.z && p.x < ((b.x - a.x) * (p.z - a.z)) / (b.z - a.z) + a.x) {
+      inside = !inside
+    }
+  }
+  return inside ? 'inside' : 'outside'
+}
+
+/** True if segments a1–a2 and b1–b2 cross at a single point interior to both. */
+function segmentsCrossProperly(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const d1 = cross(b1, b2, a1)
+  const d2 = cross(b1, b2, a2)
+  const d3 = cross(a1, a2, b1)
+  const d4 = cross(a1, a2, b2)
+  return ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS))
+}
+
+function midpoint(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
+}
+
+function anyEdgesCrossProperly(a: Point[], b: Point[]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      if (segmentsCrossProperly(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])) return true
+    }
+  }
+  return false
+}
+
+/** Every part of `inner` lies inside or on the boundary of `outer`. */
+export function polygonWithin(inner: Point[], outer: Point[]): boolean {
+  if (inner.some((v) => pointInPolygon(v, outer) === 'outside')) return false
+  if (anyEdgesCrossProperly(inner, outer)) return false
+  return inner.every((v, i) => pointInPolygon(midpoint(v, inner[(i + 1) % inner.length]), outer) !== 'outside')
+}
+
+function signedArea(poly: Point[]): number {
+  let sum = 0
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % poly.length]
+    sum += a.x * b.z - b.x * a.z
+  }
+  return sum / 2
+}
+
+/** A point strictly inside a simple polygon: the centroid of its first ear triangle. */
+function interiorPoint(poly: Point[]): Point {
+  const n = poly.length
+  const sign = Math.sign(signedArea(poly))
+  for (let i = 0; i < n; i++) {
+    const a = poly[(i + n - 1) % n]
+    const b = poly[i]
+    const c = poly[(i + 1) % n]
+    if (cross(a, b, c) * sign <= EPS) continue
+    const tri = [a, b, c]
+    const blocked = poly.some((v, k) => {
+      if (k === (i + n - 1) % n || k === i || k === (i + 1) % n) return false
+      return pointInPolygon(v, tri) !== 'outside'
+    })
+    if (!blocked) return { x: (a.x + b.x + c.x) / 3, z: (a.z + b.z + c.z) / 3 }
+  }
+  return { ...poly[0] }
+}
+
+/** True when the interiors share area; touching or a shared edge is not overlap. */
+export function polygonsOverlap(a: Point[], b: Point[]): boolean {
+  if (anyEdgesCrossProperly(a, b)) return true
+  const strictlyInside = (pts: Point[], poly: Point[]): boolean =>
+    pts.some((v, i) => pointInPolygon(v, poly) === 'inside' || pointInPolygon(midpoint(v, pts[(i + 1) % pts.length]), poly) === 'inside')
+  if (strictlyInside(a, b) || strictlyInside(b, a)) return true
+  return pointInPolygon(interiorPoint(a), b) === 'inside' || pointInPolygon(interiorPoint(b), a) === 'inside'
+}
+
+/** Unit vector perpendicular to edge i, pointing into the polygon (either winding). */
+export function inwardNormal(poly: Point[], i: number): Point {
+  const a = poly[i]
+  const b = poly[(i + 1) % poly.length]
+  const len = distance(a, b)
+  const dx = (b.x - a.x) / len
+  const dz = (b.z - a.z) / len
+  // For a counter-clockwise polygon (positive signed area) the interior is on the left.
+  const side = signedArea(poly) >= 0 ? 1 : -1
+  return { x: -dz * side + 0, z: dx * side + 0 }
+}
+
+export function edgeFrame(
+  poly: Point[],
+  i: number
+): { start: Point; end: Point; dir: Point; length: number; inward: Point } {
+  const start = poly[i]
+  const end = poly[(i + 1) % poly.length]
+  const length = distance(start, end)
+  return {
+    start,
+    end,
+    dir: { x: (end.x - start.x) / length, z: (end.z - start.z) / length },
+    length,
+    inward: inwardNormal(poly, i)
+  }
+}

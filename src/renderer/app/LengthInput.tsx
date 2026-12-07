@@ -7,7 +7,12 @@ import { formatLength, parseLength } from '../units/units'
  * rounded value ("1.12 m" for 1.118 m) never nudges the plot.
  * Shows an error and restores the value if the text is not a length or the change is rejected.
  */
-export function LengthInput(props: { value: number; onCommit: (metres: number) => boolean; testId: string }) {
+export function LengthInput(props: {
+  value: number
+  onCommit: (metres: number) => boolean
+  testId: string
+  errorTitle?: string
+}) {
   const shown = formatLength(props.value)
   const [text, setText] = useState(shown)
   const [error, setError] = useState(false)
@@ -46,7 +51,7 @@ export function LengthInput(props: { value: number; onCommit: (metres: number) =
       className={error ? 'invalid' : ''}
       value={text}
       data-testid={props.testId}
-      title={error ? 'That length would not make a valid plot shape' : undefined}
+      title={error ? (props.errorTitle ?? 'That length would not make a valid plot shape') : undefined}
       onChange={(e) => {
         setText(e.target.value)
         setError(false)

@@ -129,8 +129,6 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const mapTerrace = (id: string, fn: (t: Terrace) => Terrace) =>
     edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) })
 
-  const mapOpenings = (house: House, openings: Opening[]): House => ({ ...house, openings })
-
   return {
     ...initialPlotState(),
 
@@ -159,7 +157,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setGroundType: (groundType) => set({ groundType }),
     setSnapStep: (snapStep) => set({ snapStep }),
 
-    startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null }),
+    startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null, pendingBoundary: null }),
     cancelDrawing: () => set({ ...idle }),
 
     drawClick(p) {
@@ -192,13 +190,17 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     toggleView: () => set({ view: get().view === 'orbit' ? 'top' : 'orbit' }),
 
     confirmBoundary() {
-      const { pendingBoundary, terraces, selectedTerraceId } = get()
+      const { pendingBoundary, terraces, selectedTerraceId, house } = get()
       if (!pendingBoundary) return
-      const removed = new Set(terracesOutside(pendingBoundary.boundary, terraces).map((t) => t.id))
-      applyBoundary(pendingBoundary.boundary)
-      set({
+      const { boundary } = pendingBoundary
+      const removed = new Set(terracesOutside(boundary, terraces).map((t) => t.id))
+      edit({
+        boundary,
+        house: houseForNewBoundary(boundary, house),
         terraces: terraces.filter((t) => !removed.has(t.id)),
-        selectedTerraceId: selectedTerraceId !== null && removed.has(selectedTerraceId) ? null : selectedTerraceId
+        selectedTerraceId: selectedTerraceId !== null && removed.has(selectedTerraceId) ? null : selectedTerraceId,
+        pendingBoundary: null,
+        ...idle
       })
     },
 
@@ -206,7 +208,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     setExistingGround: (patch) => edit({ existing: { ...get().existing, ...patch } }),
 
-    startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null }),
+    startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, pendingBoundary: null }),
     selectTerrace: (selectedTerraceId) => set({ selectedTerraceId }),
     updateTerrace: (id, patch) => mapTerrace(id, (t) => ({ ...t, ...patch })),
 
@@ -283,7 +285,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         height: WINDOW_SIZE,
         sill: WINDOW_SILL
       }
-      edit({ house: mapOpenings(house, [...house.openings, opening]) })
+      edit({ house: { ...house, openings: [...house.openings, opening] } })
       return true
     },
 
@@ -293,7 +295,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       if (!current) return false
       const next = { ...current, ...patch }
       if (next.width <= 0 || next.height <= 0 || next.sill < 0) return false
-      const updated = mapOpenings(house, house.openings.map((o) => (o.id === id ? next : o)))
+      const updated = { ...house, openings: house.openings.map((o) => (o.id === id ? next : o)) }
       if (openingsError(updated) !== null) return false
       edit({ house: updated })
       return true
@@ -303,7 +305,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       const { house } = get()
       const opening = house.openings.find((o) => o.id === id)
       if (!opening || opening.kind === 'door') return false
-      edit({ house: mapOpenings(house, house.openings.filter((o) => o.id !== id)) })
+      edit({ house: { ...house, openings: house.openings.filter((o) => o.id !== id) } })
       return true
     }
   }

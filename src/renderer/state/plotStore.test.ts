@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { edgeLengths, polygonArea, rectangle } from '../plot/geometry'
+import { terracesOutside } from '../terrain/terraces'
 import { designOf, initialPlotState, usePlotStore } from './plotStore'
 
 const store = () => usePlotStore.getState()
@@ -355,6 +356,24 @@ describe('design state', () => {
       expect(store().selectedTerraceId).toBeNull()
       expect(store().pendingBoundary).toBeNull()
       expect(store().house.width).toBe(4)
+    })
+
+    it('confirmBoundary never exposes a state with a terrace outside the plot', () => {
+      drawTerrace(patio)
+      store().setRectangle(4, 4)
+      const seen: boolean[] = []
+      const unsub = usePlotStore.subscribe((s) => seen.push(terracesOutside(s.boundary, s.terraces).length === 0))
+      store().confirmBoundary()
+      unsub()
+      expect(seen.length).toBeGreaterThan(0)
+      expect(seen.every(Boolean)).toBe(true)
+    })
+
+    it('starting a drawing clears a pending boundary', () => {
+      drawTerrace(patio)
+      store().setRectangle(4, 4)
+      store().startTerrace()
+      expect(store().pendingBoundary).toBeNull()
     })
 
     it('cancelBoundary leaves everything as it was', () => {

@@ -34,13 +34,13 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 - **Objects:** everything placed in the garden is an object with type, position, rotation, size and type-specific properties. Examples: a plant's species and maturity, or a bed's height and material.
 - **Project file:** a single `.garden` JSON file, so it is easy to back up and version. It has a top-level `version` field from day one. When the format changes, migration functions upgrade older files on load, so old saves keep opening.
 - **Autosave:** every 2 minutes and after significant edits (debounced). Autosaves go to the app's data folder (`%APPDATA%/Garden Designer/autosave/`), with the last few kept per project. After a crash, the app offers to restore the newest autosave if it is more recent than the saved file.
-- **Terrain model (agreed 2026-12-07):** a regular **height grid** covering the plot, with 10 cm cells by default. You edit heights with tools that set a point, a level area (terrace) or a slope between two edges. These tools write into the grid. With a height grid:
-  - Objects find their ground height by reading the grid at their position.
-  - Ponds are dug by lowering the cells inside the pond outline.
-  - Patios, paths and decking are laid on the ground, or flatten it under themselves.
-  - Retaining walls and steps are placed where the height changes sharply.
+- **Terrain model (updated 2026-12-07):** the design is stored as layers: an existing-ground estimate (height at the house plus a fall towards the back), terraces, and later ponds. Heights, retaining walls and steps are derived from these layers rather than stored. With layers:
+  - Objects find their ground height by evaluating the layers at their position.
+  - Ponds are dug by lowering the ground inside the pond outline.
+  - Patios, paths and decking are laid on the ground, or flatten it under themselves (terraces).
+  - Retaining walls and steps appear where the height changes sharply.
 
-  The ground mesh is rebuilt from the grid and clipped to the plot boundary. Alternatives considered: a triangle mesh built from height points (smoother but much harder to edit and dig into), and flat terrace areas joined by slopes (simple, but can't do natural undulation).
+  The ground mesh is rebuilt from the layers and clipped to the plot boundary. A 10 cm height grid becomes a cache, added when non-planar layers arrive (M6). Heights are measured from the back door threshold (0 cm).
 - **Performance target (proposed):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
 
 ---
@@ -56,7 +56,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 - House shown in the scene: **MVP**
 - Output: visual design only (no exports, shopping lists or costs)
 - Ponds: **added to the MVP**
-- Terrain: **height grid** (10 cm cells by default), as described in section 3
+- Terrain: **layers** (existing ground, terraces, later ponds) with derived heights, walls and steps, as described in section 3
 
 ### MVP (first usable version)
 1. **Plot setup:** draw an irregular polygon boundary with exact edge lengths (or start from a width × length rectangle). Ground type (lawn by default).
@@ -148,6 +148,17 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
     - Space on the focused "Cancel drawing" button cancels drawing.
     - Very large plots (over about 100 m) are not supported.
     - Top view doesn't re-fit when the window is resized.
+- **Milestone 2 done (2026-12-07):**
+  - Sloped existing ground (height at the house and a fall towards the back), measured from the back door.
+  - Draw terraces (patio, lawn, gravel and so on) by clicking corners, and drag their corners to reshape them. Edit height, surface and edge lengths exactly.
+  - Retaining walls and steps are derived where terraces meet the ground, with step counts and rise shown.
+  - A house on a chosen plot edge with a door and windows, all editable.
+  - Changing the plot boundary asks for confirmation if it would remove terraces.
+  - End-to-end tests: `e2e/terrain.spec.ts`.
+  - Deferred polish from review:
+    - (to be extended after the final review)
+    - Terrace corner handles are only available in select mode.
+    - The terrace 3D screenshots are checked by eye, not by automated image comparison.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

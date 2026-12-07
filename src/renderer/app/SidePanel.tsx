@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react'
+import { usePlotStore } from '../state/plotStore'
+import { GroundPanel } from './GroundPanel'
+import { HousePanel } from './HousePanel'
+import { PlotPanel } from './PlotPanel'
+
+type Tab = 'plot' | 'ground' | 'house'
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'plot', label: 'Plot' },
+  { id: 'ground', label: 'Ground' },
+  { id: 'house', label: 'House' }
+]
+
+function Notice() {
+  const notice = usePlotStore((s) => s.notice)
+  const setNotice = usePlotStore((s) => s.setNotice)
+  if (!notice) return null
+  return (
+    <div className="notice" data-testid="notice" role="status">
+      <span>{notice}</span>
+      <button type="button" className="dismiss" aria-label="Dismiss" onClick={() => setNotice(null)}>
+        ×
+      </button>
+    </div>
+  )
+}
+
+export function SidePanel() {
+  const [tab, setTab] = useState<Tab>('plot')
+  const mode = usePlotStore((s) => s.mode)
+
+  // Starting a drawing shows the panel that explains it.
+  useEffect(() => {
+    if (mode === 'draw-plot') setTab('plot')
+    else if (mode === 'draw-terrace') setTab('ground')
+  }, [mode])
+
+  return (
+    <aside className="panel">
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={tab === t.id ? 'active' : ''}
+            data-testid={`tab-${t.id}`}
+            onClick={() => setTab(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <Notice />
+      {tab === 'plot' && <PlotPanel />}
+      {tab === 'ground' && <GroundPanel />}
+      {tab === 'house' && <HousePanel />}
+    </aside>
+  )
+}

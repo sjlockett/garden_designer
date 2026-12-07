@@ -6,7 +6,7 @@ import { usePlotStore, type GroundType } from '../state/plotStore'
 import { formatArea, parseLength } from '../units/units'
 import { LengthInput } from './LengthInput'
 
-const GROUND_TYPES: { value: GroundType; label: string }[] = [
+export const GROUND_TYPES: { value: GroundType; label: string }[] = [
   { value: 'lawn', label: 'Lawn' },
   { value: 'gravel', label: 'Gravel' },
   { value: 'soil', label: 'Soil' },
@@ -54,16 +54,17 @@ function RectangleForm() {
 const DRAW_ERROR_TEXT: Record<DrawError | TerraceError, string> = {
   'too-few-points': 'Place at least 3 corners before finishing.',
   'invalid-shape': 'The outline crosses itself, so it can’t be finished. Press Backspace to remove corners.',
-  'outside-plot': 'The terrace must stay inside the plot.',
-  overlaps: 'The terrace overlaps another terrace.'
+  'outside-plot': 'The terrace must be inside the plot.',
+  overlaps: 'The terrace overlaps another terrace. Terraces may share an edge but not overlap.'
 }
 
-function DrawingHelp() {
+export function DrawingHelp() {
+  const terrace = usePlotStore((s) => s.mode === 'draw-terrace')
   const count = usePlotStore((s) => s.draft?.points.length ?? 0)
   const error = usePlotStore((s) => s.drawError)
   return (
     <section className="panel-section">
-      <h3>Drawing the plot</h3>
+      <h3>{terrace ? 'Drawing a terrace' : 'Drawing the plot'}</h3>
       <ul className="help">
         <li>Click on the ground to place corners.</li>
         <li>Click the first corner or press Enter to finish.</li>
@@ -88,9 +89,7 @@ export function PlotPanel() {
   const lengths = edgeLengths(boundary)
 
   return (
-    <aside className="panel">
-      <h2>Plot</h2>
-
+    <>
       {mode === 'draw-plot' ? (
         <DrawingHelp />
       ) : (
@@ -128,6 +127,6 @@ export function PlotPanel() {
           <RectangleForm />
         </>
       )}
-    </aside>
+    </>
   )
 }

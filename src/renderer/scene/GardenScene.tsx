@@ -32,11 +32,12 @@ export function GardenScene() {
         infiniteGrid
         cellSize={1}
         sectionSize={5}
-        cellThickness={0.8}
-        cellColor="#4d7d36"
-        sectionThickness={1.4}
-        sectionColor="#2f5520"
-        fadeDistance={80}
+        cellThickness={0.6}
+        cellColor="#5d8848"
+        sectionThickness={1.1}
+        sectionColor="#3f6b2c"
+        fadeDistance={50}
+        fadeStrength={1.5}
       />
 
       {mode === 'draw-plot' && <DrawPlotTool />}

@@ -60,7 +60,7 @@ export function DrawPlotTool() {
 
       {points.length >= 2 && <Line points={points.map((p) => [p.x, Y, p.z])} color="#e8590c" lineWidth={3} />}
 
-      {last && rubberEnd && (
+      {last && rubberEnd && (last.x !== rubberEnd.x || last.z !== rubberEnd.z) && (
         <>
           <Line points={[[last.x, Y, last.z], [rubberEnd.x, Y, rubberEnd.z]]} color="#e8590c" lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />
           <Html position={[(last.x + rubberEnd.x) / 2, 0.3, (last.z + rubberEnd.z) / 2]} center className="length-label">

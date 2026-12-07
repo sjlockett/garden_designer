@@ -1,4 +1,4 @@
-import { edgeFrame, pointInPolygon, type Point } from '../plot/geometry'
+import { distanceToSegment, edgeFrame, pointInPolygon, type Point } from '../plot/geometry'
 import { houseWall } from '../house/house'
 import { heightAt, terraceAt } from './height'
 import type { Design, StepFlight, Terrace } from './types'
@@ -30,18 +30,12 @@ const LANDING_PROBE = 0.05
 const SAME = 1e-9
 
 type Edge = ReturnType<typeof edgeFrame> & { outside: Point }
+/** A drawn flight's span along its wall line, in plot coordinates. */
+type Cut = { a: Point; b: Point }
 type EdgeSample = { d: number; wall: (WallSample & { lowerSide: WallRun['lowerSide'] }) | null }
 
 const at = (e: Edge, d: number): Point => ({ x: e.start.x + e.dir.x * d, z: e.start.z + e.dir.z * d })
 const step = (p: Point, dir: Point, by: number): Point => ({ x: p.x + dir.x * by, z: p.z + dir.z * by })
-
-function distanceToSegment(p: Point, a: Point, b: Point): number {
-  const dx = b.x - a.x
-  const dz = b.z - a.z
-  const lenSq = dx * dx + dz * dz
-  const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / lenSq))
-  return Math.hypot(p.x - (a.x + t * dx), p.z - (a.z + t * dz))
-}
 
 function terraceEdge(t: Terrace, i: number): Edge {
   const frame = edgeFrame(t.outline, i)
@@ -72,7 +66,7 @@ function sampleAt(design: Design, t: Terrace, e: Edge, d: number, onHouse: (p: P
   }
 }
 
-function deriveFlight(design: Design, t: Terrace, f: StepFlight): { info: FlightInfo; cut: { offset: number; width: number } | null } {
+function deriveFlight(design: Design, t: Terrace, f: StepFlight): { info: FlightInfo; cut: Cut | null } {
   const e = terraceEdge(t, f.edgeIndex)
   const { offset, width } = clampFlight(f, e.length)
   const centre = at(e, offset + width / 2)
@@ -115,34 +109,51 @@ function deriveFlight(design: Design, t: Terrace, f: StepFlight): { info: Flight
 
   return {
     info: { ...base, drawn: true, hiddenReason: null, count, rise, treads, warnings },
-    cut: { offset, width }
+    cut: { a: at(e, offset), b: at(e, offset + width) }
   }
 }
 
-function deriveWalls(
-  design: Design,
-  t: Terrace,
-  i: number,
-  cuts: { offset: number; width: number }[],
-  onHouse: (p: Point) => boolean
-): WallRun[] {
+/**
+ * The stretches [from, to] of edge e covered by drawn flights, whichever terrace owns them
+ * (a flight on a shared edge cuts the wall even when the wall belongs to the neighbour).
+ * Overlapping stretches are merged.
+ */
+function cutIntervals(e: Edge, cuts: Cut[]): { from: number; to: number }[] {
+  const offLine = (p: Point): number => Math.abs((p.x - e.start.x) * e.inward.x + (p.z - e.start.z) * e.inward.z)
+  const along = (p: Point): number => (p.x - e.start.x) * e.dir.x + (p.z - e.start.z) * e.dir.z
+  const intervals = cuts
+    .filter((c) => offLine(c.a) < ON_LINE && offLine(c.b) < ON_LINE)
+    .map((c) => ({
+      from: Math.max(0, Math.min(along(c.a), along(c.b))),
+      to: Math.min(e.length, Math.max(along(c.a), along(c.b)))
+    }))
+    .filter((c) => c.to - c.from > SAME)
+    .sort((x, y) => x.from - y.from)
+  const merged: { from: number; to: number }[] = []
+  for (const c of intervals) {
+    const last = merged[merged.length - 1]
+    if (last !== undefined && c.from <= last.to + SAME) last.to = Math.max(last.to, c.to)
+    else merged.push({ ...c })
+  }
+  return merged
+}
+
+function deriveWalls(design: Design, t: Terrace, i: number, cuts: Cut[], onHouse: (p: Point) => boolean): WallRun[] {
   const e = terraceEdge(t, i)
   const n = Math.max(1, Math.ceil(e.length / SAMPLE_SPACING))
-  let samples: EdgeSample[] = []
-  for (let k = 0; k <= n; k++) samples.push(sampleAt(design, t, e, (k * e.length) / n, onHouse))
+  const gaps = cutIntervals(e, cuts)
+  const insideGap = (d: number): boolean => gaps.some((g) => d > g.from + SAME && d < g.to - SAME)
 
-  for (const c of cuts) {
-    const from = c.offset
-    const to = c.offset + c.width
-    samples = samples.filter((s) => !(s.d > from + SAME && s.d < to - SAME))
-    for (const d of [from, to]) {
-      if (!samples.some((s) => Math.abs(s.d - d) <= SAME)) samples.push(sampleAt(design, t, e, d, onHouse))
-    }
-  }
-  samples.sort((a, b) => a.d - b.d)
+  const distances: number[] = []
+  for (let k = 0; k <= n; k++) distances.push((k * e.length) / n)
+  for (const g of gaps) distances.push(g.from, g.to)
+  const kept = distances
+    .filter((d) => !insideGap(d))
+    .sort((a, b) => a - b)
+    .filter((d, k, all) => k === 0 || d - all[k - 1] > SAME)
+  const samples = kept.map((d) => sampleAt(design, t, e, d, onHouse))
 
-  const crossesCut = (a: number, b: number): boolean =>
-    cuts.some((c) => a <= c.offset + SAME && b >= c.offset + c.width - SAME)
+  const crossesGap = (a: number, b: number): boolean => gaps.some((g) => a <= g.from + SAME && b >= g.to - SAME)
 
   const runs: WallRun[] = []
   let current: WallRun | null = null
@@ -152,7 +163,7 @@ function deriveWalls(
       current = null
     } else {
       const { lowerSide, ...wall } = s.wall
-      if (current === null || current.lowerSide !== lowerSide || crossesCut(prevD, s.d)) {
+      if (current === null || current.lowerSide !== lowerSide || crossesGap(prevD, s.d)) {
         current = { terraceId: t.id, edgeIndex: i, samples: [], lowerSide }
         runs.push(current)
       }
@@ -168,16 +179,19 @@ export function deriveEdges(design: Design): DerivedEdges {
   const house = houseWall(design.boundary, design.house)
   const onHouse = (p: Point): boolean => distanceToSegment(p, house.left, house.right) < ON_LINE
 
-  const walls: WallRun[] = []
   const flights: FlightInfo[] = []
+  const cuts: Cut[] = []
   for (const t of design.terraces) {
-    const cutsByEdge = new Map<number, { offset: number; width: number }[]>()
     for (const f of t.flights) {
       const { info, cut } = deriveFlight(design, t, f)
       flights.push(info)
-      if (cut !== null) cutsByEdge.set(f.edgeIndex, [...(cutsByEdge.get(f.edgeIndex) ?? []), cut])
+      if (cut !== null) cuts.push(cut)
     }
-    for (let i = 0; i < t.outline.length; i++) walls.push(...deriveWalls(design, t, i, cutsByEdge.get(i) ?? [], onHouse))
+  }
+
+  const walls: WallRun[] = []
+  for (const t of design.terraces) {
+    for (let i = 0; i < t.outline.length; i++) walls.push(...deriveWalls(design, t, i, cuts, onHouse))
   }
   return { walls, flights }
 }

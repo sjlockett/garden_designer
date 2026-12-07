@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bounds,
+  distanceToSegment,
   edgeFrame,
   edgeLengths,
   inwardNormal,
@@ -137,6 +138,14 @@ describe('snapPoint', () => {
 
   it('leaves the point unchanged for step <= 0', () => {
     expect(snapPoint(p(1.234, 2.36), 0)).toEqual(p(1.234, 2.36))
+  })
+})
+
+describe('distanceToSegment', () => {
+  it('measures to the nearest point of the segment, clamped to its ends', () => {
+    expect(distanceToSegment(p(1, 2), p(0, 0), p(4, 0))).toBeCloseTo(2)
+    expect(distanceToSegment(p(7, 4), p(0, 0), p(4, 0))).toBeCloseTo(5)
+    expect(distanceToSegment(p(3, 4), p(0, 0), p(0, 0))).toBeCloseTo(5)
   })
 })
 

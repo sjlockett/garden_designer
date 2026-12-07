@@ -15,6 +15,8 @@ const HOUSE_EDGE = 0
 const RIGHT_EDGE = 1
 const FAR_EDGE = 2
 const LEFT_EDGE = 3
+// A terrace box(-5, -1, 5, 2): edge 0 runs x −5 → 5 along z = −1, shared with the patio's far edge.
+const LOWER_SHARED_EDGE = 0
 
 function terrace(id: string, outline: Point[], height: number, flights: StepFlight[] = []): Terrace {
   return { id, name: id, outline, height, surface: 'paving', flights }
@@ -103,7 +105,7 @@ describe('deriveEdges walls', () => {
     expect(onShared[0].terraceId).toBe('patio')
     expect(onShared[0].edgeIndex).toBe(FAR_EDGE)
     expect(onShared[0].samples[0].bottom).toBeCloseTo(-0.6)
-    expect(runsOn(walls, 'lower', HOUSE_EDGE)).toHaveLength(0)
+    expect(runsOn(walls, 'lower', LOWER_SHARED_EDGE)).toHaveLength(0)
   })
 })
 
@@ -132,6 +134,32 @@ describe('deriveEdges flights', () => {
     expect(xs.some((x) => x > -0.6 + 1e-6 && x < 0.6 - 1e-6)).toBe(false)
     expect(xs.some((x) => Math.abs(x - 0.6) < 1e-9)).toBe(true)
     expect(xs.some((x) => Math.abs(x + 0.6) < 1e-9)).toBe(true)
+  })
+
+  it('cuts the higher terrace wall for a flight on the lower terrace of a shared edge', () => {
+    const lower = terrace('lower', box(-5, -1, 5, 2), -0.6, [flight(LOWER_SHARED_EDGE, 4.4)])
+    const { walls, flights } = deriveEdges(design([patio(), lower]))
+    expect(flights[0].drawn).toBe(true)
+    const runs = runsOn(walls, 'patio', FAR_EDGE)
+    expect(runs).toHaveLength(2)
+    const xs = runs.flatMap((r) => r.samples.map((s) => s.p.x))
+    expect(xs.some((x) => Math.abs(x) < 0.6 - 1e-6)).toBe(false)
+    expect(xs.some((x) => Math.abs(x - 0.6) < 1e-9)).toBe(true)
+    expect(xs.some((x) => Math.abs(x + 0.6) < 1e-9)).toBe(true)
+  })
+
+  it('leaves no wall inside partly overlapping flights on one edge', () => {
+    const flights = [
+      { id: 'a', edgeIndex: FAR_EDGE, offset: 1, width: 1 },
+      { id: 'b', edgeIndex: FAR_EDGE, offset: 1.5, width: 1.5 }
+    ]
+    const runs = runsOn(deriveEdges(design([patio(-0.15, flights)])).walls, 'patio', FAR_EDGE)
+    expect(runs).toHaveLength(2)
+    // Edge runs from x = 5, so the flights cover distance 1..3, i.e. x 4..2.
+    const xs = runs.flatMap((r) => r.samples.map((s) => s.p.x))
+    expect(xs.some((x) => x > 2 + 1e-6 && x < 4 - 1e-6)).toBe(false)
+    expect(xs.some((x) => Math.abs(x - 4) < 1e-9)).toBe(true)
+    expect(xs.some((x) => Math.abs(x - 2) < 1e-9)).toBe(true)
   })
 
   it('clamps a flight past the end of the edge', () => {

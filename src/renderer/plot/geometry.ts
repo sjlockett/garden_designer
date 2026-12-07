@@ -132,7 +132,8 @@ export function bounds(poly: Point[]): Bounds {
   }
 }
 
-function distanceToSegment(p: Point, a: Point, b: Point): number {
+/** Shortest distance from p to the segment a–b. */
+export function distanceToSegment(p: Point, a: Point, b: Point): number {
   const dx = b.x - a.x
   const dz = b.z - a.z
   const lenSq = dx * dx + dz * dz

@@ -52,6 +52,8 @@ export type PlotActions = {
 
   setExistingGround(patch: Partial<ExistingGround>): void
 
+  setNotice(text: string | null): void
+
   startTerrace(): void
   selectTerrace(id: string | null): void
   updateTerrace(id: string, patch: Partial<Pick<Terrace, 'name' | 'height' | 'surface'>>): void
@@ -207,6 +209,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     cancelBoundary: () => set({ pendingBoundary: null }),
 
     setExistingGround: (patch) => edit({ existing: { ...get().existing, ...patch } }),
+
+    setNotice: (notice) => set({ notice }),
 
     startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, pendingBoundary: null }),
     selectTerrace: (selectedTerraceId) => set({ selectedTerraceId }),

@@ -1,18 +1,28 @@
 import { useEffect, useState } from 'react'
-import type { ThreeEvent } from '@react-three/fiber'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { Html, Line } from '@react-three/drei'
 import { isNearFirst } from '../plot/draw'
 import { snapPoint, type Point } from '../plot/geometry'
 import { usePlotStore } from '../state/plotStore'
 import { formatLength } from '../units/units'
 import { isTypingTarget } from '../app/keys'
+import { heightAt } from '../terrain/height'
+import { pickSurface } from './pickSurface'
+import { useDesign } from './useDesign'
 
 /** Pointer travel (px) above which a press is a camera drag, not a click. */
 const DRAG_THRESHOLD = 4
-const Y = 0.03
+/** Height of markers and lines above the ground surface. */
+const LIFT = 0.03
+const PLOT_COLOUR = '#e8590c'
+const TERRACE_COLOUR = '#1971c2'
 
-/** Click on the ground to place outline points while in draw-plot mode. */
-export function DrawPlotTool() {
+/** Click on the ground to place outline points while in draw-plot or draw-terrace mode. */
+export function DrawOutlineTool() {
+  const mode = usePlotStore((s) => s.mode)
+  const design = useDesign()
+  const scene = useThree((s) => s.scene)
+  const colour = mode === 'draw-terrace' ? TERRACE_COLOUR : PLOT_COLOUR
   const draft = usePlotStore((s) => s.draft)
   const snapStep = usePlotStore((s) => s.snapStep)
   const drawClick = usePlotStore((s) => s.drawClick)
@@ -34,7 +44,10 @@ export function DrawPlotTool() {
 
   if (!draft) return null
 
-  const toGround = (e: ThreeEvent<PointerEvent | MouseEvent>): Point => snapPoint({ x: e.point.x, z: e.point.z }, snapStep)
+  /** The point under the pointer on the visible (sloped) terrain, falling back to the flat hit plane. */
+  const pick = (e: ThreeEvent<PointerEvent | MouseEvent>): Point => pickSurface(scene, e.ray, { x: e.point.x, z: e.point.z })
+  const toGround = (e: ThreeEvent<PointerEvent | MouseEvent>): Point => snapPoint(pick(e), snapStep)
+  const y = (p: Point): number => heightAt(design, p) + LIFT
 
   const points = draft.points
   const last = points.at(-1)
@@ -51,33 +64,33 @@ export function DrawPlotTool() {
         onClick={(e) => {
           if (e.delta > DRAG_THRESHOLD) return
           e.stopPropagation()
-          drawClick({ x: e.point.x, z: e.point.z })
+          drawClick(pick(e))
         }}
       >
         <planeGeometry args={[200, 200]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
-      {points.length >= 2 && <Line points={points.map((p) => [p.x, Y, p.z])} color="#e8590c" lineWidth={3} />}
+      {points.length >= 2 && <Line points={points.map((p) => [p.x, y(p), p.z])} color={colour} lineWidth={3} />}
 
       {last && rubberEnd && (last.x !== rubberEnd.x || last.z !== rubberEnd.z) && (
         <>
-          <Line points={[[last.x, Y, last.z], [rubberEnd.x, Y, rubberEnd.z]]} color="#e8590c" lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />
-          <Html position={[(last.x + rubberEnd.x) / 2, 0.3, (last.z + rubberEnd.z) / 2]} center className="length-label">
+          <Line points={[[last.x, y(last), last.z], [rubberEnd.x, y(rubberEnd), rubberEnd.z]]} color={colour} lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />
+          <Html position={[(last.x + rubberEnd.x) / 2, y(rubberEnd) + 0.3, (last.z + rubberEnd.z) / 2]} center className="length-label">
             {formatLength(Math.hypot(rubberEnd.x - last.x, rubberEnd.z - last.z))}
           </Html>
         </>
       )}
 
       {points.map((p, i) => (
-        <mesh key={i} position={[p.x, Y, p.z]} rotation-x={-Math.PI / 2}>
+        <mesh key={i} position={[p.x, y(p), p.z]} rotation-x={-Math.PI / 2}>
           <circleGeometry args={[i === 0 && closing ? 0.22 : 0.12, 24]} />
-          <meshBasicMaterial color={i === 0 && closing ? '#2f9e44' : '#e8590c'} />
+          <meshBasicMaterial color={i === 0 && closing ? '#2f9e44' : colour} />
         </mesh>
       ))}
 
       {cursor && !closing && (
-        <mesh position={[cursor.x, Y, cursor.z]} rotation-x={-Math.PI / 2}>
+        <mesh position={[cursor.x, y(cursor), cursor.z]} rotation-x={-Math.PI / 2}>
           <ringGeometry args={[0.1, 0.16, 24]} />
           <meshBasicMaterial color="#1f2a1f" />
         </mesh>

@@ -20,6 +20,13 @@ describe('plot store', () => {
     expect(s.view).toBe('orbit')
   })
 
+  it('setNotice sets and clears the notice', () => {
+    store().setNotice('hello')
+    expect(store().notice).toBe('hello')
+    store().setNotice(null)
+    expect(store().notice).toBeNull()
+  })
+
   it('setRectangle replaces the boundary', () => {
     store().setRectangle(12, 6)
     expect(polygonArea(store().boundary)).toBeCloseTo(72, 9)

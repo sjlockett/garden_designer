@@ -6,6 +6,7 @@ import type { Point } from '../plot/geometry'
 import { usePlotStore, type GroundType } from '../state/plotStore'
 import { heightAt } from '../terrain/height'
 import type { Terrace } from '../terrain/types'
+import { TERRAIN_SURFACE } from './pickSurface'
 import { buildGroundGeometry, buildOutsideGeometry } from './terrainMesh'
 import { useDesign } from './useDesign'
 
@@ -30,14 +31,14 @@ function TerraceTop({ terrace, selected }: { terrace: Terrace; selected: boolean
   const shape = useMemo(() => new Shape(terrace.outline.map((p) => new Vector2(p.x, -p.z))), [terrace.outline])
 
   const onClick = (e: ThreeEvent<MouseEvent>): void => {
-    if (e.delta > 4) return
+    if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
     e.stopPropagation()
     selectTerrace(terrace.id)
   }
 
   return (
     <group>
-      <mesh rotation-x={-Math.PI / 2} position-y={terrace.height + TERRACE_LIFT} receiveShadow castShadow onClick={onClick}>
+      <mesh rotation-x={-Math.PI / 2} position-y={terrace.height + TERRACE_LIFT} receiveShadow castShadow onClick={onClick} userData={TERRAIN_SURFACE}>
         <shapeGeometry args={[shape]} />
         <meshStandardMaterial color={GROUND_COLOURS[terrace.surface]} />
       </mesh>
@@ -51,6 +52,13 @@ export function TerrainGround() {
   const design = useDesign()
   const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
 
+  const selectTerrace = usePlotStore((s) => s.selectTerrace)
+  /** Clicking empty ground in select mode deselects the terrace. */
+  const clearSelection = (e: ThreeEvent<MouseEvent>): void => {
+    if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
+    selectTerrace(null)
+  }
+
   const ground = useMemo(() => buildGroundGeometry(design), [design])
   const outside = useMemo(() => buildOutsideGeometry(design), [design])
   useEffect(() => () => ground.dispose(), [ground])
@@ -62,11 +70,11 @@ export function TerrainGround() {
 
   return (
     <group>
-      <mesh geometry={outside} receiveShadow>
+      <mesh geometry={outside} receiveShadow onClick={clearSelection}>
         <meshStandardMaterial color="#8a9a78" />
       </mesh>
 
-      <mesh geometry={ground} receiveShadow castShadow>
+      <mesh geometry={ground} receiveShadow castShadow onClick={clearSelection} userData={TERRAIN_SURFACE}>
         <meshStandardMaterial color={GROUND_COLOURS[design.groundType]} />
       </mesh>
 

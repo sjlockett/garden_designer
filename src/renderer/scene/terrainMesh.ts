@@ -52,11 +52,18 @@ export function wallHigherDir(run: WallRun, terrace: Terrace): Point {
 /**
  * A 0.2 m thick wall strip along a run's samples, extending from the wall line
  * towards `higherDir` (the side the higher ground is on), bottom to top.
+ * Every face is wound to point out of the wall: the front (lower side) away from
+ * `higherDir`, the back towards it, the top up and the end caps away from the run.
  */
 export function buildWallGeometry(run: WallRun, higherDir: Point): BufferGeometry {
   const positions: number[] = []
-  const quad = (a: number[], b: number[], c: number[], d: number[]): void => {
-    positions.push(...a, ...b, ...c, ...a, ...c, ...d)
+  /** Quad a-b-c-d, wound so its normal points along `out` (x, y, z). */
+  const quad = (a: number[], b: number[], c: number[], d: number[], out: number[]): void => {
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] >= 0) positions.push(...a, ...b, ...c, ...a, ...c, ...d)
+    else positions.push(...a, ...c, ...b, ...a, ...d, ...c)
   }
   const { samples } = run
   const front = (s: (typeof samples)[number], y: number): number[] => [s.p.x, y, s.p.z]
@@ -65,17 +72,24 @@ export function buildWallGeometry(run: WallRun, higherDir: Point): BufferGeometr
     y,
     s.p.z + higherDir.z * WALL_THICKNESS
   ]
+  const towardsHigher = [higherDir.x, 0, higherDir.z]
+  const awayFromHigher = [-higherDir.x, 0, -higherDir.z]
   for (let i = 0; i + 1 < samples.length; i++) {
     const a = samples[i]
     const b = samples[i + 1]
-    quad(front(a, a.bottom), front(b, b.bottom), front(b, b.top), front(a, a.top))
-    quad(back(a, a.bottom), back(b, b.bottom), back(b, b.top), back(a, a.top))
-    quad(front(a, a.top), front(b, b.top), back(b, b.top), back(a, a.top))
+    quad(front(a, a.bottom), front(b, b.bottom), front(b, b.top), front(a, a.top), awayFromHigher)
+    quad(back(a, a.bottom), back(b, b.bottom), back(b, b.top), back(a, a.top), towardsHigher)
+    quad(front(a, a.top), front(b, b.top), back(b, b.top), back(a, a.top), [0, 1, 0])
   }
   if (samples.length > 0) {
-    for (const s of [samples[0], samples[samples.length - 1]]) {
-      quad(front(s, s.bottom), back(s, s.bottom), back(s, s.top), front(s, s.top))
-    }
+    const first = samples[0]
+    const last = samples[samples.length - 1]
+    const runDir = [last.p.x - first.p.x, 0, last.p.z - first.p.z]
+    const caps: [typeof first, number[]][] = [
+      [first, runDir.map((k) => -k)],
+      [last, runDir]
+    ]
+    for (const [s, out] of caps) quad(front(s, s.bottom), back(s, s.bottom), back(s, s.top), front(s, s.top), out)
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))

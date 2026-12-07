@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { rectangle, type Point } from '../plot/geometry'
 import { existingHeightAt } from '../terrain/height'
 import type { Design, Terrace } from '../terrain/types'
-import type { WallRun } from '../terrain/edges'
+import { deriveEdges, type WallRun } from '../terrain/edges'
 import { inwardNormal, pointInPolygon } from '../plot/geometry'
 import { buildGroundGeometry, buildOutsideGeometry, buildWallGeometry, wallHigherDir } from './terrainMesh'
 
@@ -99,6 +99,73 @@ describe('buildWallGeometry', () => {
     expect(Math.min(...zs)).toBeCloseTo(0, 6)
     expect(Math.max(...zs)).toBeCloseTo(0.2, 6)
   })
+})
+
+describe('buildWallGeometry faces', () => {
+  const box: Point[] = [
+    { x: -5, z: -4 },
+    { x: 5, z: -4 },
+    { x: 5, z: -1.5 },
+    { x: -5, z: -1.5 }
+  ]
+  const cases = [
+    { name: 'rectangle order, outside lower', outline: box, height: -0.15 },
+    { name: 'reversed order, outside lower', outline: [...box].reverse(), height: -0.15 },
+    { name: 'rectangle order, inside lower', outline: box, height: -0.6 },
+    { name: 'reversed order, inside lower', outline: [...box].reverse(), height: -0.6 }
+  ]
+
+  for (const c of cases) {
+    it(`faces every side outwards (${c.name})`, () => {
+      const d = { ...design(c.outline), terraces: [{ ...patio(c.outline), height: c.height }] }
+      const runs = deriveEdges(d).walls
+      expect(runs.length).toBeGreaterThan(0)
+      const sides = new Set<string>()
+      for (const run of runs) {
+        const higherDir = wallHigherDir(run, d.terraces[0])
+        const first = run.samples[0].p
+        const last = run.samples[run.samples.length - 1].p
+        const runDir = { x: last.x - first.x, z: last.z - first.z }
+        const geo = buildWallGeometry(run, higherDir)
+        const pos = geo.getAttribute('position')
+        const nor = geo.getAttribute('normal')
+        const v = (i: number) => [pos.getX(i), pos.getY(i), pos.getZ(i)]
+        for (let i = 0; i < pos.count; i += 3) {
+          const [a, b, cc] = [v(i), v(i + 1), v(i + 2)]
+          // Winding normal (what FrontSide culls on), normalised.
+          const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
+          const w = [cc[0] - a[0], cc[1] - a[1], cc[2] - a[2]]
+          const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]
+          const len = Math.hypot(n[0], n[1], n[2])
+          if (len < 1e-12) continue
+          const [nx, ny, nz] = n.map((k) => k / len)
+          const centre = { x: (a[0] + b[0] + cc[0]) / 3, z: (a[2] + b[2] + cc[2]) / 3 }
+          const depth = (centre.x - first.x) * higherDir.x + (centre.z - first.z) * higherDir.z
+          const intoHigher = nx * higherDir.x + nz * higherDir.z
+          if (Math.abs(ny) > 0.5) {
+            sides.add('top')
+            expect(ny).toBeGreaterThan(0)
+          } else if (Math.abs(intoHigher) > 0.99 && depth < 0.1) {
+            sides.add('front')
+            expect(intoHigher).toBeLessThan(0)
+          } else if (Math.abs(intoHigher) > 0.99) {
+            sides.add('back')
+            expect(intoHigher).toBeGreaterThan(0)
+          } else {
+            sides.add('end')
+            const along = (centre.x - first.x) * runDir.x + (centre.z - first.z) * runDir.z
+            const outward = along < (runDir.x ** 2 + runDir.z ** 2) / 2 ? -1 : 1
+            expect((nx * runDir.x + nz * runDir.z) * outward).toBeGreaterThan(0)
+          }
+          // The stored normals agree with the winding.
+          for (const k of [i, i + 1, i + 2]) {
+            expect(nor.getX(k) * nx + nor.getY(k) * ny + nor.getZ(k) * nz).toBeGreaterThan(0.99)
+          }
+        }
+      }
+      expect([...sides].sort()).toEqual(['back', 'end', 'front', 'top'])
+    })
+  }
 })
 
 describe('buildOutsideGeometry', () => {

@@ -18,7 +18,7 @@ function Wall({ run, design }: { run: WallRun; design: Design }) {
   if (geometry === null) return null
   return (
     <mesh geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial color={WALL_COLOUR} side={2} />
+      <meshStandardMaterial color={WALL_COLOUR} />
     </mesh>
   )
 }

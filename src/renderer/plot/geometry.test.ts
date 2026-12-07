@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   bounds,
+  distanceToSegment,
+  edgeFrame,
   edgeLengths,
+  inwardNormal,
   isSimplePolygon,
+  pointInPolygon,
   polygonArea,
+  polygonsOverlap,
+  polygonWithin,
   rectangle,
   setEdgeLength,
   snapPoint,
@@ -135,8 +141,64 @@ describe('snapPoint', () => {
   })
 })
 
+describe('distanceToSegment', () => {
+  it('measures to the nearest point of the segment, clamped to its ends', () => {
+    expect(distanceToSegment(p(1, 2), p(0, 0), p(4, 0))).toBeCloseTo(2)
+    expect(distanceToSegment(p(7, 4), p(0, 0), p(4, 0))).toBeCloseTo(5)
+    expect(distanceToSegment(p(3, 4), p(0, 0), p(0, 0))).toBeCloseTo(5)
+  })
+})
+
 describe('bounds', () => {
   it('returns the extents', () => {
     expect(bounds(L_SHAPE)).toEqual({ minX: 0, maxX: 6, minZ: 0, maxZ: 4 })
+  })
+})
+
+describe('containment, overlap and edge frames', () => {
+  const sq = rectangle(10, 8) // (-5,-4) (5,-4) (5,4) (-5,4)
+  const cw = [...sq].reverse()
+
+  it('pointInPolygon', () => {
+    expect(pointInPolygon({ x: 0, z: 0 }, sq)).toBe('inside')
+    expect(pointInPolygon({ x: 5, z: 0 }, sq)).toBe('on-edge')
+    expect(pointInPolygon({ x: 6, z: 0 }, sq)).toBe('outside')
+  })
+
+  it('inwardNormal works for both windings', () => {
+    const n = inwardNormal(sq, 0) // edge 0 lies on z = -4
+    expect(n.x).toBeCloseTo(0)
+    expect(n.z).toBeCloseTo(1)
+    const i = cw.findIndex((pt, k) => pt.z === -4 && cw[(k + 1) % 4].z === -4)
+    expect(inwardNormal(cw, i).z).toBeCloseTo(1)
+  })
+
+  it('edgeFrame gives start, end, direction, length and inward normal', () => {
+    const f = edgeFrame(sq, 0)
+    expect(f.start).toEqual(sq[0])
+    expect(f.end).toEqual(sq[1])
+    expect(f.dir.x).toBeCloseTo(1)
+    expect(f.dir.z).toBeCloseTo(0)
+    expect(f.length).toBeCloseTo(10)
+    expect(f.inward.z).toBeCloseTo(1)
+  })
+
+  it('polygonWithin allows touching the boundary', () => {
+    expect(polygonWithin([p(-5, -4), p(0, -4), p(0, 0), p(-5, 0)], sq)).toBe(true)
+    expect(polygonWithin([p(4, 0), p(6, 0), p(6, 1), p(4, 1)], sq)).toBe(false)
+  })
+
+  it('polygonWithin rejects an L-plot notch spanned by a terrace', () => {
+    const L = [p(0, 0), p(10, 0), p(10, 4), p(4, 4), p(4, 10), p(0, 10)]
+    expect(polygonWithin([p(2, 2), p(8, 2), p(8, 8), p(2, 8)], L)).toBe(false)
+  })
+
+  it('polygonsOverlap: shared edge is not overlap, identical/contained/crossing are', () => {
+    const a = [p(0, 0), p(2, 0), p(2, 2), p(0, 2)]
+    const right = [p(2, 0), p(4, 0), p(4, 2), p(2, 2)]
+    expect(polygonsOverlap(a, right)).toBe(false)
+    expect(polygonsOverlap(a, a)).toBe(true)
+    expect(polygonsOverlap(a, [p(0.5, 0.5), p(1, 0.5), p(1, 1)])).toBe(true)
+    expect(polygonsOverlap(a, [p(1, -1), p(3, -1), p(3, 1), p(1, 1)])).toBe(true)
   })
 })

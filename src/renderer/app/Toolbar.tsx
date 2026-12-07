@@ -13,7 +13,7 @@ export function Toolbar({ version }: { version: string }) {
   const mode = usePlotStore((s) => s.mode)
   const view = usePlotStore((s) => s.view)
   const snapStep = usePlotStore((s) => s.snapStep)
-  const { startDrawing, cancelDrawing, toggleView, setSnapStep } = usePlotStore.getState()
+  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep } = usePlotStore.getState()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -28,6 +28,7 @@ export function Toolbar({ version }: { version: string }) {
   }, [])
 
   const drawing = mode === 'draw-plot'
+  const drawingTerrace = mode === 'draw-terrace'
 
   return (
     <header className="toolbar">
@@ -42,6 +43,14 @@ export function Toolbar({ version }: { version: string }) {
           onClick={() => (drawing ? cancelDrawing() : startDrawing())}
         >
           {drawing ? 'Cancel drawing' : 'Draw plot'}
+        </button>
+        <button
+          type="button"
+          data-testid="draw-terrace"
+          className={drawingTerrace ? 'active' : ''}
+          onClick={() => (drawingTerrace ? cancelDrawing() : startTerrace())}
+        >
+          {drawingTerrace ? 'Cancel terrace' : 'Draw terrace'}
         </button>
         <button
           type="button"

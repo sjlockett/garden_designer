@@ -1,17 +1,21 @@
 import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'three'
-import type { Point } from '../plot/geometry'
+import { inwardNormal, type Point } from '../plot/geometry'
 import type { WallRun } from '../terrain/edges'
 import { existingHeightAt } from '../terrain/height'
-import type { Design } from '../terrain/types'
+import type { Design, Terrace } from '../terrain/types'
 
 export const WALL_THICKNESS = 0.2
 
 const toVector2 = (p: Point): Vector2 => new Vector2(p.x, -p.z)
 
-/** The plot polygon with terrace holes, triangulated, at the existing ground height, facing up. */
-export function buildGroundGeometry(design: Design): BufferGeometry {
-  const contour = design.boundary.map(toVector2)
-  const holes = design.terraces.map((t) => t.outline.map(toVector2))
+/** Triangulate contour minus holes (plan coordinates), with height from y(p), facing up. */
+function flatGeometry(
+  contourPts: Point[],
+  holePts: Point[][],
+  y: (p: Point) => number
+): BufferGeometry {
+  const contour = contourPts.map(toVector2)
+  const holes = holePts.map((h) => h.map(toVector2))
   const triangles = ShapeUtils.triangulateShape(contour, holes)
   const all = [...contour, ...holes.flat()]
 
@@ -19,7 +23,7 @@ export function buildGroundGeometry(design: Design): BufferGeometry {
   const vertex = (v: Vector2): [number, number, number] => {
     const x = v.x
     const z = -v.y
-    return [x, existingHeightAt(design, { x, z }), z]
+    return [x, y({ x, z }), z]
   }
   for (const [i, j, k] of triangles) {
     const a = vertex(all[i])
@@ -34,6 +38,17 @@ export function buildGroundGeometry(design: Design): BufferGeometry {
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geometry.computeVertexNormals()
   return geometry
+}
+
+/** The plot polygon with terrace holes, triangulated, at the existing ground height, facing up. */
+export function buildGroundGeometry(design: Design): BufferGeometry {
+  return flatGeometry(design.boundary, design.terraces.map((t) => t.outline), (p) => existingHeightAt(design, p))
+}
+
+/** Unit direction from a wall run towards its higher side. 'outside' lower means the terrace side is higher. */
+export function wallHigherDir(run: WallRun, terrace: Terrace): Point {
+  const inward = inwardNormal(terrace.outline, run.edgeIndex)
+  return run.lowerSide === 'outside' ? inward : { x: -inward.x + 0, z: -inward.z + 0 }
 }
 
 /**
@@ -70,12 +85,13 @@ export function buildWallGeometry(run: WallRun, higherDir: Point): BufferGeometr
   return geometry
 }
 
-/** A large square of land outside the plot, following the existing ground plane, 1 cm below it. */
+/** Land outside the plot: a large square with the plot cut out, following the existing ground plane, 1 cm below it. */
 export function buildOutsideGeometry(design: Design, half = 100): BufferGeometry {
-  const corner = (x: number, z: number): number[] => [x, existingHeightAt(design, { x, z }) - 0.01, z]
-  const [a, b, c, d] = [corner(-half, -half), corner(-half, half), corner(half, half), corner(half, -half)]
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3))
-  geometry.computeVertexNormals()
-  return geometry
+  const square: Point[] = [
+    { x: -half, z: -half },
+    { x: half, z: -half },
+    { x: half, z: half },
+    { x: -half, z: half }
+  ]
+  return flatGeometry(square, [design.boundary], (p) => existingHeightAt(design, p) - 0.01)
 }

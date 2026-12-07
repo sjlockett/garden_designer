@@ -1,8 +1,7 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { deriveEdges, type FlightInfo, type WallRun } from '../terrain/edges'
-import { inwardNormal } from '../plot/geometry'
 import type { Design } from '../terrain/types'
-import { buildWallGeometry } from './terrainMesh'
+import { buildWallGeometry, wallHigherDir } from './terrainMesh'
 import { useDesign } from './useDesign'
 
 const WALL_COLOUR = '#9c958a'
@@ -12,11 +11,9 @@ function Wall({ run, design }: { run: WallRun; design: Design }) {
   const geometry = useMemo(() => {
     const terrace = design.terraces.find((t) => t.id === run.terraceId)
     if (terrace === undefined) return null
-    const inward = inwardNormal(terrace.outline, run.edgeIndex)
-    // 'outside' is lower: the terrace (inward) side is the higher one.
-    const higher = run.lowerSide === 'outside' ? inward : { x: -inward.x + 0, z: -inward.z + 0 }
-    return buildWallGeometry(run, higher)
+    return buildWallGeometry(run, wallHigherDir(run, terrace))
   }, [run, design])
+  useEffect(() => () => geometry?.dispose(), [geometry])
   if (geometry === null) return null
   return (
     <mesh geometry={geometry} castShadow receiveShadow>

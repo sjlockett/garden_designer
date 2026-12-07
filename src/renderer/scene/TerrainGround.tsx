@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Shape, Vector2 } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
@@ -53,6 +53,8 @@ export function TerrainGround() {
 
   const ground = useMemo(() => buildGroundGeometry(design), [design])
   const outside = useMemo(() => buildOutsideGeometry(design), [design])
+  useEffect(() => () => ground.dispose(), [ground])
+  useEffect(() => () => outside.dispose(), [outside])
   const outline = useMemo(
     () => [...design.boundary, design.boundary[0]].map((p): [number, number, number] => [p.x, heightAt(design, p) + 0.01, p.z]),
     [design]

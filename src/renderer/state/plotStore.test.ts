@@ -454,6 +454,7 @@ describe('design state', () => {
       expect(store().house.openings.find((o) => o.id === 'door')!.width).toBe(1)
       expect(store().updateOpening('door', { width: 0 })).toBe(false)
       expect(store().updateOpening('door', { sill: -1 })).toBe(false)
+      expect(store().updateOpening('door', { sill: 0.3 })).toBe(false)
       expect(store().updateOpening('door', { offset: 1.5 })).toBe(false)
       expect(store().updateOpening('door', { offset: 100 })).toBe(false)
       expect(store().updateOpening('nope', { width: 1 })).toBe(false)

@@ -20,6 +20,7 @@ export function GardenScene() {
         position={[15, 25, 10]}
         intensity={2}
         castShadow
+        shadow-normalBias={0.02}
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-30}
         shadow-camera-right={30}

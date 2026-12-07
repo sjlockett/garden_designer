@@ -3,7 +3,8 @@ import { rectangle, type Point } from '../plot/geometry'
 import { existingHeightAt } from '../terrain/height'
 import type { Design, Terrace } from '../terrain/types'
 import type { WallRun } from '../terrain/edges'
-import { buildGroundGeometry, buildWallGeometry } from './terrainMesh'
+import { inwardNormal, pointInPolygon } from '../plot/geometry'
+import { buildGroundGeometry, buildOutsideGeometry, buildWallGeometry, wallHigherDir } from './terrainMesh'
 
 function patio(outline: Point[]): Terrace {
   return { id: 'patio', name: 'Patio', outline, height: -0.15, surface: 'paving', flights: [] }
@@ -97,5 +98,36 @@ describe('buildWallGeometry', () => {
     const zs = Array.from({ length: pos.count }, (_, i) => pos.getZ(i))
     expect(Math.min(...zs)).toBeCloseTo(0, 6)
     expect(Math.max(...zs)).toBeCloseTo(0.2, 6)
+  })
+})
+
+describe('buildOutsideGeometry', () => {
+  it('has no triangle inside the plot and covers the rest of the square', () => {
+    const d = design(interiorSquare)
+    const geo = buildOutsideGeometry(d)
+    const pos = geo.getAttribute('position')
+    for (let i = 0; i < pos.count; i += 3) {
+      const c = {
+        x: (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3,
+        z: (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3
+      }
+      expect(pointInPolygon(c, d.boundary)).toBe('outside')
+    }
+    expect(Math.abs(area(geo).total - (200 * 200 - 80))).toBeLessThan(1e-3)
+  })
+})
+
+describe('wallHigherDir', () => {
+  const terrace = patio(interiorSquare)
+  const base = { terraceId: 'patio', edgeIndex: 0, samples: [] }
+  it('points into the terrace when the outside is lower', () => {
+    const dir = wallHigherDir({ ...base, lowerSide: 'outside' }, terrace)
+    expect(dir).toEqual(inwardNormal(terrace.outline, 0))
+  })
+  it('points out of the terrace when the inside is lower', () => {
+    const dir = wallHigherDir({ ...base, lowerSide: 'inside' }, terrace)
+    const inward = inwardNormal(terrace.outline, 0)
+    expect(dir.x).toBeCloseTo(-inward.x, 9)
+    expect(dir.z).toBeCloseTo(-inward.z, 9)
   })
 })

@@ -295,6 +295,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       if (!current) return false
       const next = { ...current, ...patch }
       if (next.width <= 0 || next.height <= 0 || next.sill < 0) return false
+      if (next.kind === 'door' && next.sill !== 0) return false
       const updated = { ...house, openings: house.openings.map((o) => (o.id === id ? next : o)) }
       if (openingsError(updated) !== null) return false
       edit({ house: updated })

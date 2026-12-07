@@ -121,7 +121,7 @@ The existing surface is a **plane**. Its height falls linearly with perpendicula
 
 ### 5.6 House
 - **Data:** `{ edgeIndex, offset (from the edge's start, m), width, depth, height, openings[] }`.
-  - **Defaults:** edge 0, width = the full edge length, offset 0, depth 8 m, height 5.5 m.
+  - **Defaults:** the longest boundary edge (lowest-numbered on a tie), width = the full edge length, offset 0, depth 8 m, height 5.5 m.
   - The house sits **outside** the plot, against that boundary edge. Its garden-facing wall lies on the edge.
 - **Openings** sit on the garden-facing wall: `{ kind: 'door' | 'window', offset along the wall (m, from the left as seen from the garden), width, height, sill (windows) }`.
   - Default back door: 0.9 × 2.1 m, centred.
@@ -135,7 +135,8 @@ The existing surface is a **plane**. Its height falls linearly with perpendicula
 - **Panel:** a **House** section with a choice of edge (Edge 1…n, matching the plot's edge list), width, offset, depth, height, and an openings list (add window, edit offset, width, height and sill, delete windows).
 - **Plot edits and the house:**
   - If the house's edge gets shorter, the house width and offset clamp to fit, and openings that no longer fit move inwards. If they still can't fit, the edit is refused.
-  - Redrawing the plot or "Apply rectangle" resets the house to edge 0, full width, keeping its depth, height and openings if they fit; otherwise default openings.
+  - Redrawing the plot or "Apply rectangle" resets the house to the longest edge (lowest-numbered on a tie), full width, keeping its depth, height and openings if they fit; otherwise default openings.
+  - *Changed in the final review (2026-12-07):* the default house edge was edge 0. It moved to the longest edge so that a short first edge (a chamfered corner, say) can never leave the house with no room for its door. One side effect: a rectangle wider than it is long puts the house on a long side.
   - The house edge also sets the **direction of the fall** (5.2).
 
 ### 5.7 Panel and toolbar

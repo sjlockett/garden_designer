@@ -3,10 +3,13 @@ import { Grid } from '@react-three/drei'
 import { usePlotStore } from '../state/plotStore'
 import { CameraRig } from './CameraRig'
 import { DrawPlotTool } from './DrawPlotTool'
-import { PlotGround } from './PlotGround'
+import { TerrainGround } from './TerrainGround'
+import { WallsAndSteps } from './WallsAndSteps'
+import { HouseMesh } from './HouseMesh'
 
 export function GardenScene() {
   const mode = usePlotStore((s) => s.mode)
+  const view = usePlotStore((s) => s.view)
 
   return (
     <Canvas shadows data-testid="garden-canvas">
@@ -24,21 +27,25 @@ export function GardenScene() {
         shadow-camera-bottom={-30}
       />
 
-      <PlotGround />
+      <TerrainGround />
+      <WallsAndSteps />
+      <HouseMesh />
 
       {/* 1 m grid with 5 m sections; 1 scene unit = 1 m. */}
-      <Grid
-        position={[0, 0.002, 0]}
-        infiniteGrid
-        cellSize={1}
-        sectionSize={5}
-        cellThickness={0.6}
-        cellColor="#5d8848"
-        sectionThickness={1.1}
-        sectionColor="#3f6b2c"
-        fadeDistance={50}
-        fadeStrength={1.5}
-      />
+      {view === 'top' && (
+        <Grid
+          position={[0, 0.002, 0]}
+          infiniteGrid
+          cellSize={1}
+          sectionSize={5}
+          cellThickness={0.6}
+          cellColor="#5d8848"
+          sectionThickness={1.1}
+          sectionColor="#3f6b2c"
+          fadeDistance={50}
+          fadeStrength={1.5}
+        />
+      )}
 
       {mode === 'draw-plot' && <DrawPlotTool />}
 

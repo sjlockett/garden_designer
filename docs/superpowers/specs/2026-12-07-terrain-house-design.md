@@ -136,7 +136,7 @@ The existing surface is a **plane**. Its height falls linearly with perpendicula
 - **Plot edits and the house:**
   - If the house's edge gets shorter, the house width and offset clamp to fit, and openings that no longer fit move inwards. If they still can't fit, the edit is refused.
   - Redrawing the plot or "Apply rectangle" resets the house to the longest edge (lowest-numbered on a tie), full width, keeping its depth, height and openings if they fit; otherwise default openings.
-  - *Changed in the final review (2026-12-07):* the default house edge was edge 0. It moved to the longest edge so that a short first edge (a chamfered corner, say) can never leave the house with no room for its door. One side effect: a rectangle wider than it is long puts the house on a long side.
+  - *Changed in the final review (2026-12-07):* the default house edge was edge 0. It moved to the longest edge so that a short first edge (a chamfered corner, say) can never leave the house with no room for its door. One side effect: a rectangle whose length is greater than its width puts the house on a side edge, so the fall runs across the plot.
   - The house edge also sets the **direction of the fall** (5.2).
 
 ### 5.7 Panel and toolbar

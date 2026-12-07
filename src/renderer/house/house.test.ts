@@ -27,7 +27,34 @@ describe('defaultHouse', () => {
   })
 })
 
+// Edge 0 is only 0.5 m; edge 1 (0.5,0) → (4,3) is the longest at about 4.61 m.
+const shortFirst = [
+  { x: 0, z: 0 },
+  { x: 0.5, z: 0 },
+  { x: 4, z: 3 },
+  { x: 0, z: 3 }
+]
+
+describe('defaultHouse on the longest edge', () => {
+  it('puts the house on the longest edge, not a short first one', () => {
+    const h = defaultHouse(shortFirst)
+    expect(h.edgeIndex).toBe(1)
+    expect(h.width).toBeCloseTo(Math.hypot(3.5, 3))
+    expect(openingsError(h)).toBeNull()
+  })
+  it('keeps the lowest index when edges tie', () => {
+    expect(defaultHouse(rectangle(10, 8)).edgeIndex).toBe(0)
+  })
+})
+
 describe('defaultOpenings', () => {
+  it('narrows the door to a wall shorter than a door, at offset 0', () => {
+    const openings = defaultOpenings(0.5)
+    expect(openings).toHaveLength(1)
+    expect(openings[0]).toMatchObject({ id: 'door', offset: 0, width: 0.5 })
+    expect(openingsError(houseWith(0.5, openings))).toBeNull()
+  })
+
   it('omits windows when the halves are too narrow', () => {
     expect(defaultOpenings(2.5).map((o) => o.id)).toEqual(['door'])
     expect(defaultOpenings(3.3).map((o) => o.id)).toEqual(['door', 'win-1', 'win-2'])
@@ -106,6 +133,13 @@ describe('fitHouseToEdge', () => {
 })
 
 describe('houseForNewBoundary', () => {
+  it('moves the house to the longest edge of the new boundary', () => {
+    const h = houseForNewBoundary(shortFirst, defaultHouse(rectangle(10, 8)))
+    expect(h.edgeIndex).toBe(1)
+    expect(h.width).toBeCloseTo(Math.hypot(3.5, 3))
+    expect(openingsError(h)).toBeNull()
+  })
+
   it('keeps depth, height and fitting openings', () => {
     const prev = { ...houseWith(10, [door(1)]), depth: 6, height: 4 }
     const h = houseForNewBoundary(rectangle(12, 8), prev)
@@ -114,7 +148,7 @@ describe('houseForNewBoundary', () => {
   })
   it('resets to default openings when the old ones do not fit', () => {
     const prev = { ...houseWith(10, [door(8)]), depth: 6, height: 4 }
-    const h = houseForNewBoundary(rectangle(6, 8), prev)
+    const h = houseForNewBoundary(rectangle(6, 4), prev)
     expect(h.width).toBe(6)
     expect(h.depth).toBe(6)
     expect(h.openings).toEqual(defaultOpenings(6))

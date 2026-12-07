@@ -442,6 +442,23 @@ describe('design state', () => {
       expect(store().house.width).toBeCloseTo(6)
     })
 
+    it('a plot with a very short first edge gets the house on its longest edge and stays editable', () => {
+      store().startDrawing()
+      for (const p of [
+        { x: 0, z: 0 },
+        { x: 0.5, z: 0 },
+        { x: 4, z: 3 },
+        { x: 0, z: 3 }
+      ])
+        store().drawClick(p)
+      expect(store().finishDrawing()).toBe(true)
+      expect(store().house.edgeIndex).toBe(1)
+      expect(store().setEdgeLength(0, 1)).toBe(true)
+      expect(store().setHouse({ height: 6 })).toBe(true)
+      expect(store().setHouse({ offset: 0.5, width: 3.5 })).toBe(true)
+      expect(store().house).toMatchObject({ edgeIndex: 1, offset: 0.5, width: 3.5, height: 6 })
+    })
+
     it('setHouse applies a valid depth', () => {
       expect(store().setHouse({ depth: 6 })).toBe(true)
       expect(store().house.depth).toBe(6)

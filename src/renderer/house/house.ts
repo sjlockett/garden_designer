@@ -1,4 +1,4 @@
-import { EPS, edgeFrame, type Point } from '../plot/geometry'
+import { EPS, edgeFrame, edgeLengths, type Point } from '../plot/geometry'
 import type { House, Opening } from '../terrain/types'
 
 const DOOR_WIDTH = 0.9
@@ -8,11 +8,12 @@ const WINDOW_SILL = 0.9
 const DEFAULT_DEPTH = 8
 const DEFAULT_HEIGHT = 5.5
 
-/** Door centred, plus a window centred in each half beside it that is wide enough. */
+/** Door centred (narrowed to fit a wall shorter than a door), plus a window centred in each half beside it that is wide enough. */
 export function defaultOpenings(width: number): Opening[] {
-  const doorOffset = (width - DOOR_WIDTH) / 2
+  const doorWidth = Math.min(DOOR_WIDTH, width)
+  const doorOffset = (width - doorWidth) / 2
   const openings: Opening[] = [
-    { id: 'door', kind: 'door', offset: doorOffset, width: DOOR_WIDTH, height: DOOR_HEIGHT, sill: 0 }
+    { id: 'door', kind: 'door', offset: doorOffset, width: doorWidth, height: DOOR_HEIGHT, sill: 0 }
   ]
   const window = (id: string, halfStart: number, halfWidth: number): void => {
     if (halfWidth < WINDOW_SIZE - EPS) return
@@ -26,14 +27,21 @@ export function defaultOpenings(width: number): Opening[] {
     })
   }
   window('win-1', 0, doorOffset)
-  window('win-2', doorOffset + DOOR_WIDTH, width - doorOffset - DOOR_WIDTH)
+  window('win-2', doorOffset + doorWidth, width - doorOffset - doorWidth)
   return openings
 }
 
+/** The index of the longest boundary edge (the lowest index on ties): where a new house goes. */
+export function longestEdge(boundary: Point[]): number {
+  const lengths = edgeLengths(boundary)
+  return lengths.reduce((best, len, i) => (len > lengths[best] + EPS ? i : best), 0)
+}
+
 export function defaultHouse(boundary: Point[]): House {
-  const width = edgeFrame(boundary, 0).length
+  const edgeIndex = longestEdge(boundary)
+  const width = edgeFrame(boundary, edgeIndex).length
   return {
-    edgeIndex: 0,
+    edgeIndex,
     offset: 0,
     width,
     depth: DEFAULT_DEPTH,
@@ -88,9 +96,10 @@ export function fitHouseToEdge(house: House, edgeLength: number): House | null {
   return openingsError(fitted) === null ? fitted : null
 }
 
-/** Reset to edge 0, full width, keeping depth, height and any openings that still fit. */
+/** Reset to the longest edge, full width, keeping depth, height and any openings that still fit. */
 export function houseForNewBoundary(boundary: Point[], prev: House): House {
-  const width = edgeFrame(boundary, 0).length
-  const base: House = { edgeIndex: 0, offset: 0, width, depth: prev.depth, height: prev.height, openings: prev.openings }
+  const edgeIndex = longestEdge(boundary)
+  const width = edgeFrame(boundary, edgeIndex).length
+  const base: House = { edgeIndex, offset: 0, width, depth: prev.depth, height: prev.height, openings: prev.openings }
   return openingsError(base) === null ? base : { ...base, openings: defaultOpenings(width) }
 }

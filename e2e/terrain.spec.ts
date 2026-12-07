@@ -106,6 +106,13 @@ test('add steps on the far edge', async () => {
   await expect(page.getByTestId('top-view')).not.toHaveClass(/active/)
   await page.waitForTimeout(800)
   await page.screenshot({ path: 'test-results/m2-patio-3d.png' })
+
+  // Zoom in towards the scene centre, just in front of the flight, so its riser is clearly visible.
+  const box = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  for (let i = 0; i < 30; i++) await page.mouse.wheel(0, -100)
+  await page.waitForTimeout(1000)
+  await page.screenshot({ path: 'test-results/m2-steps-close.png' })
 })
 
 test('a plot edit that would cut the patio is refused', async () => {

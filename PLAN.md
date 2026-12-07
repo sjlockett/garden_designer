@@ -153,10 +153,9 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Draw terraces (patio, lawn, gravel and so on) by clicking corners, and drag their corners to reshape them. Edit height, surface and edge lengths exactly.
   - Retaining walls and steps are derived where terraces meet the ground, with step counts and rise shown.
   - A house on a chosen plot edge with a door and windows, all editable.
-  - Changing the plot boundary asks for confirmation if it would remove terraces.
+  - An edge-length edit that would cut off a terrace is refused; redrawing the plot or "Apply rectangle" asks for confirmation first if it would remove terraces.
   - End-to-end tests: `e2e/terrain.spec.ts`.
   - Deferred polish from review:
-    - (to be extended after the final review)
     - Terrace corner handles are only available in select mode.
     - The terrace 3D screenshots are checked by eye, not by automated image comparison.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.

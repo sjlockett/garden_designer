@@ -75,6 +75,7 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
               key={`${i}-${len.toFixed(6)}`}
               value={len}
               testId={`terrace-edge-input-${i}`}
+              errorTitle="That length would not make a valid terrace shape"
               onCommit={(m) => setTerraceEdgeLength(terrace.id, i, m)}
             />
             <button type="button" data-testid={`add-steps-${i}`} onClick={() => addFlight(terrace.id, i)}>

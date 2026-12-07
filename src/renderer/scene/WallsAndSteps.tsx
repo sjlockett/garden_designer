@@ -1,12 +1,20 @@
 import { useEffect, useMemo } from 'react'
+import type { ThreeEvent } from '@react-three/fiber'
 import { deriveEdges, type FlightInfo, type WallRun } from '../terrain/edges'
 import type { Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
+import { usePlotStore } from '../state/plotStore'
 import { buildWallGeometry, wallHigherDir } from './terrainMesh'
 import { useDesign } from './useDesign'
 
 const WALL_COLOUR = '#9c958a'
 const STEP_COLOUR = '#b4ada2'
+
+/** A click (not a drag) on a wall or step in select mode stops there instead of reaching the ground and deselecting. */
+function keepSelection(e: ThreeEvent<MouseEvent>): void {
+  if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
+  e.stopPropagation()
+}
 
 function Wall({ run, design }: { run: WallRun; design: Design }) {
   const geometry = useMemo(() => {
@@ -17,7 +25,7 @@ function Wall({ run, design }: { run: WallRun; design: Design }) {
   useEffect(() => () => geometry?.dispose(), [geometry])
   if (geometry === null) return null
   return (
-    <mesh geometry={geometry} castShadow receiveShadow>
+    <mesh geometry={geometry} castShadow receiveShadow onClick={keepSelection}>
       <meshStandardMaterial color={WALL_COLOUR} />
     </mesh>
   )
@@ -38,6 +46,7 @@ function Block({ centre, along, width, depth, bottom, top }: {
       rotation-y={Math.atan2(-along.z, along.x)}
       castShadow
       receiveShadow
+      onClick={keepSelection}
     >
       <boxGeometry args={[width, top - bottom, depth]} />
       <meshStandardMaterial color={STEP_COLOUR} />

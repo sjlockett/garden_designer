@@ -24,12 +24,13 @@ const capture = (e: ThreeEvent<PointerEvent>) => e.target as unknown as Pick<Ele
 
 type Drag = { index: number; outline: Point[] }
 
-function Handle({ position, active, onDown, onMove, onUp }: {
+function Handle({ position, active, onDown, onMove, onUp, onCancel }: {
   position: [number, number, number]
   active: boolean
   onDown: (e: ThreeEvent<PointerEvent>) => void
   onMove: (e: ThreeEvent<PointerEvent>) => void
   onUp: (e: ThreeEvent<PointerEvent>) => void
+  onCancel: () => void
 }) {
   const ref = useRef<Mesh>(null)
   const size = useThree((s) => s.size)
@@ -46,7 +47,17 @@ function Handle({ position, active, onDown, onMove, onUp }: {
   })
 
   return (
-    <mesh ref={ref} position={position} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
+    <mesh
+      ref={ref}
+      position={position}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={onCancel}
+      onLostPointerCapture={onCancel}
+      // A click on a handle must not fall through to the ground and deselect the terrace.
+      onClick={(e) => e.stopPropagation()}
+    >
       <sphereGeometry args={[1, 16, 12]} />
       <meshBasicMaterial color={active ? HANDLE_ACTIVE : HANDLE_COLOUR} depthTest={false} />
     </mesh>
@@ -119,10 +130,16 @@ export function TerraceHandles() {
     const d = dragRef.current
     if (!d) return
     e.stopPropagation()
-    ;capture(e).releasePointerCapture(e.pointerId)
+    // End the drag before releasing capture, so the lost-capture event that follows is a no-op.
     begin(null)
+    ;capture(e).releasePointerCapture(e.pointerId)
     const error = usePlotStore.getState().setTerraceOutline(terrace.id, d.outline)
     if (error) usePlotStore.getState().setNotice(REFUSALS[error])
+  }
+
+  /** The pointer was cancelled or lost its capture mid-drag: end the drag without committing (as Escape does). */
+  const cancel = () => {
+    if (dragRef.current) begin(null)
   }
 
   return (
@@ -136,6 +153,7 @@ export function TerraceHandles() {
           onDown={down(i)}
           onMove={move}
           onUp={up}
+          onCancel={cancel}
         />
       ))}
     </group>

@@ -1,16 +1,15 @@
 import { Canvas } from '@react-three/fiber'
-import { Grid, OrbitControls } from '@react-three/drei'
-
-/** Size of the placeholder lawn, in metres (1 scene unit = 1 m). */
-const LAWN_SIZE = 20
+import { Grid } from '@react-three/drei'
+import { usePlotStore } from '../state/plotStore'
+import { CameraRig } from './CameraRig'
+import { DrawPlotTool } from './DrawPlotTool'
+import { PlotGround } from './PlotGround'
 
 export function GardenScene() {
+  const mode = usePlotStore((s) => s.mode)
+
   return (
-    <Canvas
-      shadows
-      camera={{ position: [14, 12, 14], fov: 50, near: 0.1, far: 500 }}
-      data-testid="garden-canvas"
-    >
+    <Canvas shadows data-testid="garden-canvas">
       <color attach="background" args={['#a9cfe8']} />
       <fog attach="fog" args={['#a9cfe8', 60, 160]} />
       <hemisphereLight args={['#dfefff', '#4a6b3a', 0.6]} />
@@ -19,37 +18,31 @@ export function GardenScene() {
         intensity={2}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
+        shadow-camera-left={-30}
+        shadow-camera-right={30}
+        shadow-camera-top={30}
+        shadow-camera-bottom={-30}
       />
 
-      {/* Placeholder lawn until the plot tool exists (Milestone 1). */}
-      <mesh rotation-x={-Math.PI / 2} receiveShadow>
-        <planeGeometry args={[LAWN_SIZE, LAWN_SIZE]} />
-        <meshStandardMaterial color="#6fa84f" />
-      </mesh>
+      <PlotGround />
 
+      {/* 1 m grid with 5 m sections; 1 scene unit = 1 m. */}
       <Grid
         position={[0, 0.002, 0]}
-        args={[LAWN_SIZE, LAWN_SIZE]}
+        infiniteGrid
         cellSize={1}
         sectionSize={5}
-        cellThickness={0.8}
-        cellColor="#4d7d36"
-        sectionThickness={1.4}
-        sectionColor="#2f5520"
-        fadeDistance={80}
+        cellThickness={0.6}
+        cellColor="#5d8848"
+        sectionThickness={1.1}
+        sectionColor="#3f6b2c"
+        fadeDistance={50}
+        fadeStrength={1.5}
       />
 
-      {/* 1 m reference cube to show scale. */}
-      <mesh position={[0, 0.5, 0]} castShadow>
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial color="#c9a46b" />
-      </mesh>
+      {mode === 'draw-plot' && <DrawPlotTool />}
 
-      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2 - 0.02} minDistance={1} maxDistance={120} />
+      <CameraRig />
     </Canvas>
   )
 }

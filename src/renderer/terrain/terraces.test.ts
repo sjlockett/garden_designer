@@ -80,9 +80,17 @@ describe('newTerrace', () => {
     })
   })
 
-  it('names others "Terrace N" by count', () => {
-    const d = design([terrace('a', box(-5, -4, 0, 0))])
+  it('names others "Terrace N"', () => {
+    const d = design([{ ...terrace('a', box(-5, -4, 0, 0)), name: 'Terrace 1' }])
     expect(newTerrace(d, box(1, 1, 3, 3), 't2').name).toBe('Terrace 2')
+  })
+
+  it('uses the lowest free number after a delete', () => {
+    const named = (id: string, name: string): Terrace => ({ ...terrace(id, box(-5, -4, 0, 0)), name })
+    const d = design([named('a', 'Patio'), named('c', 'Terrace 2')])
+    expect(newTerrace(d, box(1, 1, 3, 3), 't3').name).toBe('Terrace 1')
+    const d2 = design([named('a', 'Patio'), named('b', 'Terrace 1')])
+    expect(newTerrace(d2, box(1, 1, 3, 3), 't3').name).toBe('Terrace 2')
   })
 
   it('does not call a terrace away from the house edge "Patio"', () => {

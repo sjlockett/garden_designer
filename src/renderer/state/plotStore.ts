@@ -1,11 +1,17 @@
 import { create } from 'zustand'
 import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawError, type DrawState } from '../plot/draw'
-import { rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
+import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
+import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
+import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
+import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
-import type { GroundType } from '../terrain/types'
 export type { GroundType }
-export type Mode = 'select' | 'draw-plot'
+export type Mode = 'select' | 'draw-plot' | 'draw-terrace'
 export type View = 'orbit' | 'top'
+
+const FLIGHT_WIDTH = 1.2
+const WINDOW_SIZE = 1.2
+const WINDOW_SILL = 0.9
 
 export type PlotData = {
   boundary: Point[]
@@ -14,13 +20,21 @@ export type PlotData = {
   mode: Mode
   draft: DrawState | null
   /** Why the last attempt to finish the outline failed; cleared by the next drawing action. */
-  drawError: DrawError | null
+  drawError: DrawError | TerraceError | null
   view: View
+  existing: ExistingGround
+  terraces: Terrace[]
+  house: House
+  selectedTerraceId: string | null
+  /** The last refusal message for the panel; cleared by the next successful design edit. */
+  notice: string | null
+  /** A new boundary waiting for confirmation because it would remove terraces (by name). */
+  pendingBoundary: { boundary: Point[]; removes: string[] } | null
 }
 
 export type PlotActions = {
   setRectangle(width: number, length: number): void
-  /** Returns false (and changes nothing) if the new length is invalid. */
+  /** Returns false (and changes nothing) if the new length is invalid or would strand a terrace or the house. */
   setEdgeLength(index: number, length: number): boolean
   setGroundType(type: GroundType): void
   setSnapStep(step: number): void
@@ -32,36 +46,113 @@ export type PlotActions = {
   /** Close the outline from the current points. Returns false if they are not a valid shape. */
   finishDrawing(): boolean
   toggleView(): void
+
+  confirmBoundary(): void
+  cancelBoundary(): void
+
+  setExistingGround(patch: Partial<ExistingGround>): void
+
+  startTerrace(): void
+  selectTerrace(id: string | null): void
+  updateTerrace(id: string, patch: Partial<Pick<Terrace, 'name' | 'height' | 'surface'>>): void
+  setTerraceOutline(id: string, outline: Point[]): TerraceError | null
+  setTerraceEdgeLength(id: string, index: number, length: number): boolean
+  deleteTerrace(id: string): void
+
+  addFlight(terraceId: string, edgeIndex: number): void
+  updateFlight(terraceId: string, flightId: string, patch: Partial<Pick<StepFlight, 'offset' | 'width'>>): void
+  removeFlight(terraceId: string, flightId: string): void
+
+  setHouse(patch: Partial<Pick<House, 'edgeIndex' | 'offset' | 'width' | 'depth' | 'height'>>): boolean
+  addWindow(): boolean
+  updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
+  removeOpening(id: string): boolean
 }
 
 export type PlotStore = PlotData & PlotActions
 
 export function initialPlotState(): PlotData {
+  const boundary = rectangle(10, 8)
   return {
-    boundary: rectangle(10, 8),
+    boundary,
     groundType: 'lawn',
     snapStep: 0.5,
     mode: 'select',
     draft: null,
     drawError: null,
-    view: 'orbit'
+    view: 'orbit',
+    existing: { atHouse: -0.15, fall: 0 },
+    terraces: [],
+    house: defaultHouse(boundary),
+    selectedTerraceId: null,
+    notice: null,
+    pendingBoundary: null
   }
 }
 
+export function designOf(s: PlotData): Design {
+  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house }
+}
+
+let terraceCounter = 0
+let flightCounter = 0
+let windowCounter = 2
+
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  const finishWith = (boundary: Point[]) => set({ boundary, mode: 'select', draft: null, drawError: null })
+  /** A successful design edit: apply it and clear any earlier refusal notice. */
+  const edit = (patch: Partial<PlotData>) => set({ ...patch, notice: null })
+
+  const idle = { mode: 'select', draft: null, drawError: null } as const
+
+  const applyBoundary = (boundary: Point[]) =>
+    edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, ...idle })
+
+  /** Apply the boundary now, or park it for confirmation if it would strand terraces. */
+  const proposeBoundary = (next: Point[]) => {
+    const outside = terracesOutside(next, get().terraces)
+    if (outside.length === 0) applyBoundary(next)
+    else set({ pendingBoundary: { boundary: next, removes: outside.map((t) => t.name) }, ...idle })
+  }
+
+  const addTerrace = (outline: Point[]): boolean => {
+    const design = designOf(get())
+    const error = terraceError(design, outline)
+    if (error) {
+      set({ drawError: error })
+      return false
+    }
+    const terrace = newTerrace(design, outline, `t${++terraceCounter}`)
+    edit({ terraces: [...get().terraces, terrace], selectedTerraceId: terrace.id, ...idle })
+    return true
+  }
+
+  const mapTerrace = (id: string, fn: (t: Terrace) => Terrace) =>
+    edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) })
+
+  const mapOpenings = (house: House, openings: Opening[]): House => ({ ...house, openings })
 
   return {
     ...initialPlotState(),
 
     setRectangle(width, length) {
-      if (width > 0 && length > 0) set({ boundary: rectangle(width, length) })
+      if (width > 0 && length > 0) proposeBoundary(rectangle(width, length))
     },
 
     setEdgeLength(index, length) {
-      const next = setEdgeLength(get().boundary, index, length)
+      const { boundary, terraces, house } = get()
+      const next = setEdgeLength(boundary, index, length)
       if (!next) return false
-      set({ boundary: next })
+      const outside = terracesOutside(next, terraces)
+      if (outside.length > 0) {
+        set({ notice: `Edge change refused: it would leave ${outside.map((t) => t.name).join(', ')} outside the plot.` })
+        return false
+      }
+      const fitted = fitHouseToEdge(house, edgeLengths(next)[house.edgeIndex])
+      if (!fitted) {
+        set({ notice: 'Edge change refused: the house openings would no longer fit.' })
+        return false
+      }
+      edit({ boundary: next, house: fitted })
       return true
     },
 
@@ -69,14 +160,15 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setSnapStep: (snapStep) => set({ snapStep }),
 
     startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null }),
-    cancelDrawing: () => set({ mode: 'select', draft: null, drawError: null }),
+    cancelDrawing: () => set({ ...idle }),
 
     drawClick(p) {
       const { mode, draft, snapStep } = get()
-      if (mode !== 'draw-plot' || !draft) return
+      if ((mode !== 'draw-plot' && mode !== 'draw-terrace') || !draft) return
       const { state, closed, error } = addPoint(draft, snapPoint(p, snapStep))
-      if (closed) finishWith(closed)
-      else set({ draft: state, drawError: error })
+      if (!closed) set({ draft: state, drawError: error })
+      else if (mode === 'draw-plot') proposeBoundary(closed)
+      else if (!addTerrace(closed)) set({ draft: state })
     },
 
     drawUndoPoint() {
@@ -85,17 +177,134 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     },
 
     finishDrawing() {
-      const { draft } = get()
+      const { draft, mode } = get()
       if (!draft) return false
       const closed = tryClose(draft)
       if (!closed) {
         set({ drawError: closeError(draft) })
         return false
       }
-      finishWith(closed)
+      if (mode === 'draw-terrace') return addTerrace(closed)
+      proposeBoundary(closed)
       return true
     },
 
-    toggleView: () => set({ view: get().view === 'orbit' ? 'top' : 'orbit' })
+    toggleView: () => set({ view: get().view === 'orbit' ? 'top' : 'orbit' }),
+
+    confirmBoundary() {
+      const { pendingBoundary, terraces, selectedTerraceId } = get()
+      if (!pendingBoundary) return
+      const removed = new Set(terracesOutside(pendingBoundary.boundary, terraces).map((t) => t.id))
+      applyBoundary(pendingBoundary.boundary)
+      set({
+        terraces: terraces.filter((t) => !removed.has(t.id)),
+        selectedTerraceId: selectedTerraceId !== null && removed.has(selectedTerraceId) ? null : selectedTerraceId
+      })
+    },
+
+    cancelBoundary: () => set({ pendingBoundary: null }),
+
+    setExistingGround: (patch) => edit({ existing: { ...get().existing, ...patch } }),
+
+    startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null }),
+    selectTerrace: (selectedTerraceId) => set({ selectedTerraceId }),
+    updateTerrace: (id, patch) => mapTerrace(id, (t) => ({ ...t, ...patch })),
+
+    setTerraceOutline(id, outline) {
+      const terrace = get().terraces.find((t) => t.id === id)
+      if (!terrace || outline.length !== terrace.outline.length) return 'invalid-shape'
+      const error = terraceError(designOf(get()), outline, id)
+      if (error) return error
+      mapTerrace(id, (t) => ({ ...t, outline }))
+      return null
+    },
+
+    setTerraceEdgeLength(id, index, length) {
+      const terrace = get().terraces.find((t) => t.id === id)
+      if (!terrace) return false
+      const next = setEdgeLength(terrace.outline, index, length)
+      if (!next) return false
+      return get().setTerraceOutline(id, next) === null
+    },
+
+    deleteTerrace(id) {
+      const { terraces, selectedTerraceId } = get()
+      edit({
+        terraces: terraces.filter((t) => t.id !== id),
+        selectedTerraceId: selectedTerraceId === id ? null : selectedTerraceId
+      })
+    },
+
+    addFlight(terraceId, edgeIndex) {
+      const terrace = get().terraces.find((t) => t.id === terraceId)
+      const length = terrace && edgeLengths(terrace.outline)[edgeIndex]
+      if (length === undefined) return
+      const flight: StepFlight = {
+        id: `f${++flightCounter}`,
+        edgeIndex,
+        offset: Math.max(0, (length - FLIGHT_WIDTH) / 2),
+        width: FLIGHT_WIDTH
+      }
+      mapTerrace(terraceId, (t) => ({ ...t, flights: [...t.flights, flight] }))
+    },
+
+    updateFlight: (terraceId, flightId, patch) =>
+      mapTerrace(terraceId, (t) => ({ ...t, flights: t.flights.map((f) => (f.id === flightId ? { ...f, ...patch } : f)) })),
+
+    removeFlight: (terraceId, flightId) =>
+      mapTerrace(terraceId, (t) => ({ ...t, flights: t.flights.filter((f) => f.id !== flightId) })),
+
+    setHouse(patch) {
+      const { house, boundary } = get()
+      const next = { ...house, ...patch }
+      if (next.width <= 0 || next.depth <= 0 || next.height <= 0) return false
+      const edgeLength = edgeLengths(boundary)[next.edgeIndex]
+      if (edgeLength === undefined) return false
+      const changesEdge = next.edgeIndex !== house.edgeIndex
+      if (!changesEdge && (next.offset < -EPS || next.offset + next.width > edgeLength + EPS)) return false
+      const fitted = fitHouseToEdge(next, edgeLength)
+      if (!fitted) return false
+      edit({ house: fitted })
+      return true
+    },
+
+    addWindow() {
+      const { house } = get()
+      const fits = (offset: number) =>
+        offset + WINDOW_SIZE <= house.width + EPS &&
+        house.openings.every((o) => offset + WINDOW_SIZE <= o.offset + EPS || o.offset + o.width <= offset + EPS)
+      const offset = [0, ...house.openings.map((o) => o.offset + o.width)].sort((a, b) => a - b).find(fits)
+      if (offset === undefined) return false
+      const opening: Opening = {
+        id: `w${++windowCounter}`,
+        kind: 'window',
+        offset,
+        width: WINDOW_SIZE,
+        height: WINDOW_SIZE,
+        sill: WINDOW_SILL
+      }
+      edit({ house: mapOpenings(house, [...house.openings, opening]) })
+      return true
+    },
+
+    updateOpening(id, patch) {
+      const { house } = get()
+      const current = house.openings.find((o) => o.id === id)
+      if (!current) return false
+      const next = { ...current, ...patch }
+      if (next.width <= 0 || next.height <= 0 || next.sill < 0) return false
+      const updated = mapOpenings(house, house.openings.map((o) => (o.id === id ? next : o)))
+      if (openingsError(updated) !== null) return false
+      edit({ house: updated })
+      return true
+    },
+
+    removeOpening(id) {
+      const { house } = get()
+      const opening = house.openings.find((o) => o.id === id)
+      if (!opening || opening.kind === 'door') return false
+      edit({ house: mapOpenings(house, house.openings.filter((o) => o.id !== id)) })
+      return true
+    }
   }
 })

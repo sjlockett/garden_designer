@@ -33,9 +33,12 @@ export function newTerrace(design: Design, outline: Point[], id: string): Terrac
   const edge = design.house.edgeIndex
   const touchesHouse = touchesEdge(design.boundary, edge, outline)
   const patioTaken = design.terraces.some((t) => touchesEdge(design.boundary, edge, t.outline))
+  const taken = new Set(design.terraces.map((t) => t.name))
+  let n = 1
+  while (taken.has(`Terrace ${n}`)) n++
   return {
     id,
-    name: touchesHouse && !patioTaken ? 'Patio' : `Terrace ${design.terraces.length + 1}`,
+    name: touchesHouse && !patioTaken ? 'Patio' : `Terrace ${n}`,
     outline,
     height: -0.15,
     surface: 'paving',

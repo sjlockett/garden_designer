@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { DrawError } from '../plot/draw'
 import { edgeLengths, polygonArea } from '../plot/geometry'
+import type { TerraceError } from '../terrain/terraces'
 import { usePlotStore, type GroundType } from '../state/plotStore'
 import { formatArea, parseLength } from '../units/units'
 import { LengthInput } from './LengthInput'
@@ -50,9 +51,11 @@ function RectangleForm() {
   )
 }
 
-const DRAW_ERROR_TEXT: Record<DrawError, string> = {
+const DRAW_ERROR_TEXT: Record<DrawError | TerraceError, string> = {
   'too-few-points': 'Place at least 3 corners before finishing.',
-  'invalid-shape': 'The outline crosses itself, so it can’t be finished. Press Backspace to remove corners.'
+  'invalid-shape': 'The outline crosses itself, so it can’t be finished. Press Backspace to remove corners.',
+  'outside-plot': 'The terrace must stay inside the plot.',
+  overlaps: 'The terrace overlaps another terrace.'
 }
 
 function DrawingHelp() {

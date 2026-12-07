@@ -1,7 +1,8 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState } from 'react'
 import { edgeLengths, polygonArea } from '../plot/geometry'
 import { usePlotStore, type GroundType } from '../state/plotStore'
-import { formatArea, formatLength, parseLength } from '../units/units'
+import { formatArea, parseLength } from '../units/units'
+import { LengthInput } from './LengthInput'
 
 const GROUND_TYPES: { value: GroundType; label: string }[] = [
   { value: 'lawn', label: 'Lawn' },
@@ -9,43 +10,6 @@ const GROUND_TYPES: { value: GroundType; label: string }[] = [
   { value: 'soil', label: 'Soil' },
   { value: 'paving', label: 'Paving' }
 ]
-
-const commitOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
-  if (e.key === 'Enter') e.currentTarget.blur()
-  if (e.key === 'Escape') e.currentTarget.blur()
-}
-
-/** Length input that applies on Enter / blur, and shows an error and restores the value if rejected. */
-function LengthInput(props: { value: number; onCommit: (metres: number) => boolean; testId: string }) {
-  const [text, setText] = useState(formatLength(props.value))
-  const [error, setError] = useState(false)
-
-  const commit = () => {
-    const metres = parseLength(text)
-    if (metres !== null && Math.abs(metres - props.value) < 1e-9) {
-      setText(formatLength(props.value))
-      return
-    }
-    const ok = metres !== null && props.onCommit(metres)
-    setError(!ok)
-    if (!ok) setText(formatLength(props.value))
-  }
-
-  return (
-    <input
-      className={error ? 'invalid' : ''}
-      value={text}
-      data-testid={props.testId}
-      title={error ? 'That length would not make a valid plot shape' : undefined}
-      onChange={(e) => {
-        setText(e.target.value)
-        setError(false)
-      }}
-      onBlur={commit}
-      onKeyDown={commitOnEnter}
-    />
-  )
-}
 
 function RectangleForm() {
   const setRectangle = usePlotStore((s) => s.setRectangle)

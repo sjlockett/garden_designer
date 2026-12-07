@@ -152,12 +152,23 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Sloped existing ground (height at the house and a fall towards the back), measured from the back door.
   - Draw terraces (patio, lawn, gravel and so on) by clicking corners, and drag their corners to reshape them. Edit height, surface and edge lengths exactly.
   - Retaining walls and steps are derived where terraces meet the ground, with step counts and rise shown.
-  - A house on a chosen plot edge with a door and windows, all editable.
+  - A house on a chosen plot edge with a door and windows, all editable. A new house goes on the longest plot edge.
   - An edge-length edit that would cut off a terrace is refused; redrawing the plot or "Apply rectangle" asks for confirmation first if it would remove terraces.
   - End-to-end tests: `e2e/terrain.spec.ts`.
+  - Design: `docs/superpowers/specs/2026-12-07-terrain-house-design.md`. Plan: `docs/superpowers/plans/2026-12-07-m2-terrain-house.md`.
+  - **Must handle in later milestones:**
+    - M8 load: object ids (`t1`, `f1`, `w3`…) come from counters that are never seeded, so loading a saved design must seed them past the highest id in the file.
+    - Any future "add/remove corner" tool must remap the `edgeIndex` of a terrace's flights of steps.
   - Deferred polish from review:
     - Terrace corner handles are only available in select mode.
     - The terrace 3D screenshots are checked by eye, not by automated image comparison.
+    - Flight offset and width past the end of the edge are accepted silently; the steps are clamped when drawn.
+    - Terrace names can be empty or duplicated, and the name field saves on every keystroke.
+    - Some house refusals (a width past the edge, sizes of zero or less) show only the input's error tooltip, with no message.
+    - A flight on the stretch along the house steps towards the house with no warning.
+    - Small visual gaps: the tops of walls round a sunken terrace are flat under sloping ground (up to about 1.5 cm). Step blocks can float or sink a few millimetres on a slope, and the riser top may flicker against the paving at some angles.
+    - Tests still to add: clockwise outlines for the overlap, height and ground-mesh helpers, and component tests for the House panel, the confirm dialog and the tabs.
+    - One e2e step waits a fixed 300 ms after "Draw terrace", which could be flaky.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

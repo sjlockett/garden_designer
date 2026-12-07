@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { DrawError } from '../plot/draw'
 import { edgeLengths, polygonArea } from '../plot/geometry'
 import { usePlotStore, type GroundType } from '../state/plotStore'
 import { formatArea, parseLength } from '../units/units'
@@ -49,8 +50,14 @@ function RectangleForm() {
   )
 }
 
+const DRAW_ERROR_TEXT: Record<DrawError, string> = {
+  'too-few-points': 'Place at least 3 corners before finishing.',
+  'invalid-shape': 'The outline crosses itself, so it can’t be finished. Press Backspace to remove corners.'
+}
+
 function DrawingHelp() {
   const count = usePlotStore((s) => s.draft?.points.length ?? 0)
+  const error = usePlotStore((s) => s.drawError)
   return (
     <section className="panel-section">
       <h3>Drawing the plot</h3>
@@ -61,6 +68,11 @@ function DrawingHelp() {
         <li>Drag to move the camera while drawing.</li>
       </ul>
       <p data-testid="draft-count">{count} corner{count === 1 ? '' : 's'} placed</p>
+      {error && (
+        <p className="error" data-testid="draw-error" role="alert">
+          {DRAW_ERROR_TEXT[error]}
+        </p>
+      )}
     </section>
   )
 }

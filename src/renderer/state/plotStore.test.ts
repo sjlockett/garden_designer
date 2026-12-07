@@ -111,6 +111,44 @@ describe('plot store', () => {
       expect(store().boundary).toEqual(rectangle(10, 8))
     })
 
+    it('a failed close by clicking explains why, and the next action clears it', () => {
+      store().startDrawing()
+      expect(store().drawError).toBeNull()
+      for (const pt of [
+        { x: 0, z: 0 },
+        { x: 4, z: 4 },
+        { x: 4, z: 0 },
+        { x: 0, z: 4 },
+        { x: 0, z: 0 }
+      ]) {
+        store().drawClick(pt)
+      }
+      expect(store().mode).toBe('draw-plot')
+      expect(store().drawError).toBe('invalid-shape')
+      store().drawUndoPoint()
+      expect(store().drawError).toBeNull()
+    })
+
+    it('finishDrawing explains a failure', () => {
+      store().startDrawing()
+      store().drawClick({ x: 0, z: 0 })
+      store().finishDrawing()
+      expect(store().drawError).toBe('too-few-points')
+      store().drawClick({ x: 4, z: 0 })
+      expect(store().drawError).toBeNull()
+    })
+
+    it('cancel and restart clear the error', () => {
+      store().startDrawing()
+      store().finishDrawing()
+      store().cancelDrawing()
+      expect(store().drawError).toBeNull()
+      store().startDrawing()
+      store().finishDrawing()
+      store().startDrawing()
+      expect(store().drawError).toBeNull()
+    })
+
     it('drawClick does nothing outside draw mode', () => {
       store().drawClick({ x: 0, z: 0 })
       expect(store().draft).toBeNull()

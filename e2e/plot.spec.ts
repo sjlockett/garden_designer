@@ -76,6 +76,30 @@ test('draw an irregular plot in top view by clicking', async () => {
   await page.screenshot({ path: 'test-results/m1-top.png' })
 })
 
+test('a crossing outline explains why it cannot be finished', async () => {
+  await page.getByTestId('draw-plot').click()
+  const box = (await page.locator('[data-testid="viewport"] canvas').boundingBox())!
+  const cx = box.x + box.width / 2
+  const cy = box.y + box.height / 2
+  // Bow-tie: the 2nd and 4th edges cross.
+  const corners: [number, number][] = [
+    [-150, -120],
+    [150, 120],
+    [150, -120],
+    [-150, 120]
+  ]
+  for (const [dx, dy] of corners) await page.mouse.click(cx + dx, cy + dy)
+  await page.mouse.click(cx + corners[0][0], cy + corners[0][1])
+
+  await expect(page.getByTestId('draw-error')).toContainText('crosses itself')
+  await expect(page.getByTestId('draft-count')).toHaveText('4 corners placed')
+
+  await page.keyboard.press('Backspace')
+  await expect(page.getByTestId('draw-error')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('draw-plot')).toHaveText('Draw plot')
+})
+
 test('back to the 3D view', async () => {
   await page.keyboard.press('t')
   await expect(page.getByTestId('top-view')).not.toHaveClass(/active/)

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { addPoint, removeLastPoint, startDraw, tryClose, type DrawState } from '../plot/draw'
+import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawError, type DrawState } from '../plot/draw'
 import { rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 
 export type GroundType = 'lawn' | 'gravel' | 'soil' | 'paving'
@@ -12,6 +12,8 @@ export type PlotData = {
   snapStep: number
   mode: Mode
   draft: DrawState | null
+  /** Why the last attempt to finish the outline failed; cleared by the next drawing action. */
+  drawError: DrawError | null
   view: View
 }
 
@@ -40,12 +42,13 @@ export function initialPlotState(): PlotData {
     snapStep: 0.5,
     mode: 'select',
     draft: null,
+    drawError: null,
     view: 'orbit'
   }
 }
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  const finishWith = (boundary: Point[]) => set({ boundary, mode: 'select', draft: null })
+  const finishWith = (boundary: Point[]) => set({ boundary, mode: 'select', draft: null, drawError: null })
 
   return {
     ...initialPlotState(),
@@ -64,26 +67,30 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setGroundType: (groundType) => set({ groundType }),
     setSnapStep: (snapStep) => set({ snapStep }),
 
-    startDrawing: () => set({ mode: 'draw-plot', draft: startDraw() }),
-    cancelDrawing: () => set({ mode: 'select', draft: null }),
+    startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null }),
+    cancelDrawing: () => set({ mode: 'select', draft: null, drawError: null }),
 
     drawClick(p) {
       const { mode, draft, snapStep } = get()
       if (mode !== 'draw-plot' || !draft) return
-      const { state, closed } = addPoint(draft, snapPoint(p, snapStep))
+      const { state, closed, error } = addPoint(draft, snapPoint(p, snapStep))
       if (closed) finishWith(closed)
-      else set({ draft: state })
+      else set({ draft: state, drawError: error })
     },
 
     drawUndoPoint() {
       const { draft } = get()
-      if (draft) set({ draft: removeLastPoint(draft) })
+      if (draft) set({ draft: removeLastPoint(draft), drawError: null })
     },
 
     finishDrawing() {
       const { draft } = get()
-      const closed = draft && tryClose(draft)
-      if (!closed) return false
+      if (!draft) return false
+      const closed = tryClose(draft)
+      if (!closed) {
+        set({ drawError: closeError(draft) })
+        return false
+      }
       finishWith(closed)
       return true
     },

@@ -27,18 +27,25 @@ describe('draw reducer', () => {
     expect(closed).toEqual([p(0, 0), p(4, 0), p(4, 3)])
   })
 
-  it('does not close near the first point with only 2 points', () => {
+  it('refuses to close (and does not add a point) near the first point with only 2 points', () => {
     const s = clickAll([p(0, 0), p(4, 0)])
     const result = addPoint(s, p(0.1, 0))
     expect(result.closed).toBeNull()
-    expect(result.state.points).toHaveLength(3)
+    expect(result.error).toBe('too-few-points')
+    expect(result.state.points).toHaveLength(2)
   })
 
-  it('refuses to close a self-intersecting outline', () => {
+  it('refuses to close a self-intersecting outline and says why', () => {
     const s = clickAll([p(0, 0), p(4, 4), p(4, 0), p(0, 4)])
     const result = addPoint(s, p(0, 0))
     expect(result.closed).toBeNull()
+    expect(result.error).toBe('invalid-shape')
     expect(result.state.points).toHaveLength(4)
+  })
+
+  it('reports no error for an ordinary click or a successful close', () => {
+    expect(addPoint(startDraw(), p(1, 1)).error).toBeNull()
+    expect(addPoint(clickAll([p(0, 0), p(4, 0), p(4, 3)]), p(0, 0)).error).toBeNull()
   })
 
   it('removes the last point', () => {

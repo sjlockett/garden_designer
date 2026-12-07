@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber'
-import { Grid, OrbitControls } from '@react-three/drei'
+import { Grid } from '@react-three/drei'
 import { usePlotStore } from '../state/plotStore'
+import { CameraRig } from './CameraRig'
 import { DrawPlotTool } from './DrawPlotTool'
 import { PlotGround } from './PlotGround'
 
@@ -8,7 +9,7 @@ export function GardenScene() {
   const mode = usePlotStore((s) => s.mode)
 
   return (
-    <Canvas shadows camera={{ position: [14, 12, 14], fov: 50, near: 0.1, far: 500 }} data-testid="garden-canvas">
+    <Canvas shadows data-testid="garden-canvas">
       <color attach="background" args={['#a9cfe8']} />
       <fog attach="fog" args={['#a9cfe8', 60, 160]} />
       <hemisphereLight args={['#dfefff', '#4a6b3a', 0.6]} />
@@ -40,7 +41,7 @@ export function GardenScene() {
 
       {mode === 'draw-plot' && <DrawPlotTool />}
 
-      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2 - 0.02} minDistance={1} maxDistance={120} />
+      <CameraRig />
     </Canvas>
   )
 }

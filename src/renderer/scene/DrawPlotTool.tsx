@@ -5,14 +5,11 @@ import { isNearFirst } from '../plot/draw'
 import { snapPoint, type Point } from '../plot/geometry'
 import { usePlotStore } from '../state/plotStore'
 import { formatLength } from '../units/units'
+import { isTypingTarget } from '../app/keys'
 
 /** Pointer travel (px) above which a press is a camera drag, not a click. */
 const DRAG_THRESHOLD = 4
 const Y = 0.03
-
-export function isTypingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
-}
 
 /** Click on the ground to place outline points while in draw-plot mode. */
 export function DrawPlotTool() {

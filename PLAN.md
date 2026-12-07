@@ -135,6 +135,19 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
 
 ### Progress
 - **Milestone 0 done (2026-12-07).** The app opens an empty 3D scene (a 20 × 20 m lawn with a 1 m grid and orbit controls). Units parsing and formatting are tested. `npm run dist` builds `release/Garden Designer-Setup-0.1.0.exe` (about 122 MB, mostly Electron itself).
+- **Milestone 1 done (2026-12-07):**
+  - Draw an irregular plot by clicking corners (snapped to a 10 cm, 50 cm or 1 m grid), or start from a width × length rectangle.
+  - Edit any edge length exactly. The next edge slides along with it, and invalid shapes are refused with a message.
+  - Choose the ground type.
+  - Orbit in 3D, or press T for a top-down view fitted to the plot.
+  - Detailed plan: `docs/plans/m1-plot-camera.md`.
+  - Deferred polish from review:
+    - The close target and corner markers are small on large plots.
+    - The 3D view re-centres on the origin when you leave top view.
+    - "Apply rectangle" has no confirmation.
+    - Space on the focused "Cancel drawing" button cancels drawing.
+    - Very large plots (over about 100 m) are not supported.
+    - Top view doesn't re-fit when the window is resized.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

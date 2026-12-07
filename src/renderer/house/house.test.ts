@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import { rectangle } from '../plot/geometry'
+import type { House, Opening } from '../terrain/types'
+import { defaultHouse, defaultOpenings, fitHouseToEdge, houseForNewBoundary, houseWall, openingsError } from './house'
+
+const door = (offset: number, width = 0.9): Opening => ({ id: 'door', kind: 'door', offset, width, height: 2.1, sill: 0 })
+const win = (id: string, offset: number): Opening => ({ id, kind: 'window', offset, width: 1.2, height: 1.2, sill: 0.9 })
+const houseWith = (width: number, openings: Opening[]): House => ({
+  edgeIndex: 0,
+  offset: 0,
+  width,
+  depth: 8,
+  height: 5.5,
+  openings
+})
+
+describe('defaultHouse', () => {
+  it('fills the first edge with a centred door and two windows', () => {
+    const h = defaultHouse(rectangle(10, 8))
+    expect(h).toMatchObject({ edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5 })
+    const byId = Object.fromEntries(h.openings.map((o) => [o.id, o]))
+    expect(byId['door'].offset).toBeCloseTo(4.55)
+    expect(byId['win-1'].offset).toBeCloseTo(1.675)
+    expect(byId['win-2'].offset).toBeCloseTo(7.125)
+    expect(byId['door']).toMatchObject({ kind: 'door', width: 0.9, height: 2.1, sill: 0 })
+    expect(byId['win-1']).toMatchObject({ kind: 'window', width: 1.2, height: 1.2, sill: 0.9 })
+  })
+})
+
+describe('defaultOpenings', () => {
+  it('omits windows when the halves are too narrow', () => {
+    expect(defaultOpenings(2.5).map((o) => o.id)).toEqual(['door'])
+    expect(defaultOpenings(3.3).map((o) => o.id)).toEqual(['door', 'win-1', 'win-2'])
+  })
+})
+
+describe('houseWall', () => {
+  it('finds the left end as seen from the garden', () => {
+    const w = houseWall(rectangle(10, 8), defaultHouse(rectangle(10, 8)))
+    expect(w.left).toEqual({ x: -5, z: -4 })
+    expect(w.right).toEqual({ x: 5, z: -4 })
+    expect(w.outward).toEqual({ x: 0, z: -1 })
+    expect(w.along).toEqual({ x: 1, z: 0 })
+  })
+  it('is winding independent', () => {
+    const cw = rectangle(10, 8).reverse()
+    // reversed edge 0 runs (-5,4) -> (5,4)... pick the edge on z = -4
+    const idx = cw.findIndex((p, i) => p.z === -4 && cw[(i + 1) % 4].z === -4)
+    const w = houseWall(cw, { ...defaultHouse(cw), edgeIndex: idx })
+    expect(w.left).toEqual({ x: -5, z: -4 })
+    expect(w.along).toEqual({ x: 1, z: 0 })
+  })
+  it('applies offset and width from the left end', () => {
+    const w = houseWall(rectangle(10, 8), { ...houseWith(4, []), offset: 2 })
+    expect(w.left.x).toBeCloseTo(-3)
+    expect(w.right.x).toBeCloseTo(1)
+  })
+})
+
+describe('openingsError', () => {
+  it('reports overlap, no-door and off-wall', () => {
+    expect(openingsError(houseWith(10, [door(4), win('win-1', 4.5)]))).toBe('overlap')
+    expect(openingsError(houseWith(10, [win('win-1', 1)]))).toBe('no-door')
+    expect(openingsError(houseWith(10, [door(-0.1)]))).toBe('off-wall')
+    expect(openingsError(houseWith(10, [door(9.5)]))).toBe('off-wall')
+  })
+  it('accepts touching openings and a valid default house', () => {
+    expect(openingsError(houseWith(10, [door(4), win('win-1', 4.9)]))).toBeNull()
+    expect(openingsError(defaultHouse(rectangle(10, 8)))).toBeNull()
+  })
+  it('requires exactly one door', () => {
+    const d2 = { ...door(1), id: 'door-2' }
+    expect(openingsError(houseWith(10, [door(5), d2]))).toBe('no-door')
+  })
+})
+
+describe('fitHouseToEdge', () => {
+  it('returns null when sliding makes openings overlap', () => {
+    expect(fitHouseToEdge(defaultHouse(rectangle(10, 8)), 6)).toBeNull()
+  })
+  it('slides an opening left to stay on the wall', () => {
+    const fitted = fitHouseToEdge(houseWith(10, [door(8)]), 6)
+    expect(fitted?.width).toBe(6)
+    expect(fitted?.openings[0].offset).toBeCloseTo(5.1)
+  })
+  it('clamps the offset', () => {
+    const fitted = fitHouseToEdge({ ...houseWith(4, [door(1)]), offset: 5 }, 6)
+    expect(fitted?.offset).toBe(2)
+  })
+})
+
+describe('houseForNewBoundary', () => {
+  it('keeps depth, height and fitting openings', () => {
+    const prev = { ...houseWith(10, [door(1)]), depth: 6, height: 4 }
+    const h = houseForNewBoundary(rectangle(12, 8), prev)
+    expect(h).toMatchObject({ edgeIndex: 0, offset: 0, width: 12, depth: 6, height: 4 })
+    expect(h.openings).toEqual(prev.openings)
+  })
+  it('resets to default openings when the old ones do not fit', () => {
+    const prev = { ...houseWith(10, [door(8)]), depth: 6, height: 4 }
+    const h = houseForNewBoundary(rectangle(6, 8), prev)
+    expect(h.width).toBe(6)
+    expect(h.depth).toBe(6)
+    expect(h.openings).toEqual(defaultOpenings(6))
+  })
+})

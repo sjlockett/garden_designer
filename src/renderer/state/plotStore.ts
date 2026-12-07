@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawError, type DrawState } from '../plot/draw'
 import { rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 
-export type GroundType = 'lawn' | 'gravel' | 'soil' | 'paving'
+import type { GroundType } from '../terrain/types'
+export type { GroundType }
 export type Mode = 'select' | 'draw-plot'
 export type View = 'orbit' | 'top'
 

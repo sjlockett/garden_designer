@@ -7,7 +7,7 @@ export type Point = { x: number; z: number }
 
 export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 
-const EPS = 1e-9
+export const EPS = 1e-9
 
 /** A width (x) × length (z) rectangle centred on the origin. */
 export function rectangle(width: number, length: number): Point[] {

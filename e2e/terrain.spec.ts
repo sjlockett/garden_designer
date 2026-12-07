@@ -5,11 +5,13 @@ let page: Page
 
 test.describe.configure({ mode: 'serial' })
 
-test.beforeAll(async () => {
+async function launch() {
   app = await electron.launch({ args: ['.'] })
   page = await app.firstWindow()
   await expect(page.locator('[data-testid="viewport"] canvas')).toBeVisible()
-})
+}
+
+test.beforeAll(launch)
 
 test.afterAll(async () => {
   await app?.close()
@@ -132,24 +134,27 @@ test('a new boundary that strands the patio needs confirmation', async () => {
   await expect(page.getByTestId('terrace-list').locator('li')).toHaveCount(0)
 })
 
-test('the house can be resized and its door moved', async () => {
-  // Back to a plot big enough for a 6 m house (nothing to confirm: no terraces remain).
-  await page.getByTestId('tab-plot').click()
-  await page.getByTestId('rect-width').fill('10 m')
-  await page.getByTestId('rect-length').fill('8 m')
-  await page.getByTestId('rect-apply').click()
-  await expect(page.getByTestId('plot-area')).toHaveText('80.00 m²')
+test('the default house can be resized and its door moved', async () => {
+  // A fresh app, so the house is the default one: 10 m wide, door centred, a window either side.
+  await app.close()
+  await launch()
 
   await page.getByTestId('tab-house').click()
   const width = page.getByTestId('house-width')
+  await expect(width).toHaveValue('10.00 m')
+  await expect(page.getByTestId('opening-door-offset')).toHaveValue('4.55 m')
   await width.fill('6 m')
   await width.press('Enter')
   await expect(width).toHaveValue('6.00 m')
+  await expect(page.getByTestId('notice')).toHaveCount(0)
+  // Packed from the right end: the second window at 4.8 m, the door next to it at 3.9 m.
+  await expect(page.getByTestId('opening-win-2-offset')).toHaveValue('4.80 m')
+  await expect(page.getByTestId('opening-door-offset')).toHaveValue('3.90 m')
 
   const offset = page.getByTestId('opening-door-offset')
-  await offset.fill('1.6 m')
+  await offset.fill('3 m')
   await offset.press('Enter')
-  await expect(offset).toHaveValue('1.60 m')
+  await expect(offset).toHaveValue('3.00 m')
   await page.waitForTimeout(500)
   await page.screenshot({ path: 'test-results/m2-house.png' })
 })

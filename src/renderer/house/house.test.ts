@@ -75,8 +75,24 @@ describe('openingsError', () => {
 })
 
 describe('fitHouseToEdge', () => {
-  it('returns null when sliding makes openings overlap', () => {
-    expect(fitHouseToEdge(defaultHouse(rectangle(10, 8)), 6)).toBeNull()
+  it('packs the default openings leftwards from the right end when the wall shrinks', () => {
+    const fitted = fitHouseToEdge(defaultHouse(rectangle(10, 8)), 6)
+    expect(fitted).not.toBeNull()
+    expect(openingsError(fitted!)).toBeNull()
+    const byId = Object.fromEntries(fitted!.openings.map((o) => [o.id, o]))
+    expect(byId['win-2'].offset).toBeCloseTo(4.8)
+    expect(byId['door'].offset).toBeCloseTo(3.9)
+    expect(byId['win-1'].offset).toBeCloseTo(1.675)
+    expect(fitted!.openings.map((o) => o.id)).toEqual(['door', 'win-1', 'win-2'])
+  })
+  it('returns null when the openings are wider in total than the wall', () => {
+    // Door 0.9 + two windows 1.2 = 3.3 m.
+    expect(fitHouseToEdge(defaultHouse(rectangle(10, 8)), 3.2)).toBeNull()
+    expect(fitHouseToEdge(defaultHouse(rectangle(10, 8)), 3.3)).not.toBeNull()
+  })
+  it('leaves openings that already fit where they are', () => {
+    const fitted = fitHouseToEdge(houseWith(10, [door(1), win('win-1', 3)]), 6)
+    expect(fitted?.openings.map((o) => o.offset)).toEqual([1, 3])
   })
   it('slides an opening left to stay on the wall', () => {
     const fitted = fitHouseToEdge(houseWith(10, [door(8)]), 6)

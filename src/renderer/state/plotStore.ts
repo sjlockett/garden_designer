@@ -269,7 +269,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       const changesEdge = next.edgeIndex !== house.edgeIndex
       if (!changesEdge && (next.offset < -EPS || next.offset + next.width > edgeLength + EPS)) return false
       const fitted = fitHouseToEdge(next, edgeLength)
-      if (!fitted) return false
+      if (!fitted) {
+        set({ notice: 'The door and windows would not fit.' })
+        return false
+      }
       edit({ house: fitted })
       return true
     },
@@ -301,7 +304,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       if (next.width <= 0 || next.height <= 0 || next.sill < 0) return false
       if (next.kind === 'door' && next.sill !== 0) return false
       const updated = { ...house, openings: house.openings.map((o) => (o.id === id ? next : o)) }
-      if (openingsError(updated) !== null) return false
+      if (openingsError(updated) !== null) {
+        set({ notice: 'That opening would overlap another or leave the wall.' })
+        return false
+      }
       edit({ house: updated })
       return true
     },

@@ -67,13 +67,22 @@ export function openingsError(house: House): 'off-wall' | 'overlap' | 'no-door' 
   return null
 }
 
-/** Resize the house to an edge of the given length, or null if its openings no longer fit. */
+/**
+ * Resize the house to an edge of the given length, or null if its openings no longer fit.
+ * Openings are packed from the right end: working leftwards, each one is pushed left only as
+ * far as needed to clear the wall's end or the opening to its right.
+ */
 export function fitHouseToEdge(house: House, edgeLength: number): House | null {
   const width = Math.min(house.width, edgeLength)
   const offset = Math.min(Math.max(house.offset, 0), edgeLength - width)
-  const openings = house.openings.map((o) =>
-    o.offset + o.width > width ? { ...o, offset: width - o.width } : { ...o }
-  )
+  const packed = new Map<string, number>()
+  let limit = width
+  for (const o of [...house.openings].sort((a, b) => b.offset - a.offset)) {
+    const at = Math.min(o.offset, limit - o.width)
+    packed.set(o.id, at)
+    limit = at
+  }
+  const openings = house.openings.map((o) => ({ ...o, offset: packed.get(o.id) ?? o.offset }))
   if (openings.some((o) => o.offset < -EPS)) return null
   const fitted = { ...house, width, offset, openings }
   return openingsError(fitted) === null ? fitted : null

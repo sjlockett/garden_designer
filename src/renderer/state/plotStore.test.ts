@@ -425,9 +425,21 @@ describe('design state', () => {
       expect(store().house.width).toBe(10)
     })
 
-    it('setHouse refuses a width that squeezes the openings out', () => {
+    it('setHouse refuses a width that squeezes the openings out, with a notice', () => {
       expect(store().setHouse({ width: 1 })).toBe(false)
       expect(store().house.width).toBe(10)
+      expect(store().notice).toBe('The door and windows would not fit.')
+    })
+
+    it('setHouse shrinks the default house to 6 m by packing the openings', () => {
+      expect(store().setHouse({ width: 6 })).toBe(true)
+      expect(store().house.width).toBe(6)
+      expect(store().notice).toBeNull()
+    })
+
+    it('setEdgeLength shortens the house edge and packs the openings', () => {
+      expect(store().setEdgeLength(0, 6)).toBe(true)
+      expect(store().house.width).toBeCloseTo(6)
     })
 
     it('setHouse applies a valid depth', () => {
@@ -465,6 +477,14 @@ describe('design state', () => {
       expect(store().updateOpening('door', { offset: 1.5 })).toBe(false)
       expect(store().updateOpening('door', { offset: 100 })).toBe(false)
       expect(store().updateOpening('nope', { width: 1 })).toBe(false)
+    })
+
+    it('updateOpening explains an overlap or an opening off the wall', () => {
+      expect(store().updateOpening('door', { offset: 1.5 })).toBe(false)
+      expect(store().notice).toBe('That opening would overlap another or leave the wall.')
+      store().setNotice(null)
+      expect(store().updateOpening('door', { offset: 100 })).toBe(false)
+      expect(store().notice).toBe('That opening would overlap another or leave the wall.')
     })
   })
 })

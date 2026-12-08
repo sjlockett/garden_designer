@@ -7,7 +7,9 @@ import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Te
 
 export type { GroundType }
 export type Mode = 'select' | 'draw-plot' | 'draw-terrace'
-export type View = 'orbit' | 'top'
+export type View = 'orbit' | 'top' | 'walk'
+/** Where the orbit camera was, saved on entering walk mode so leaving restores it. */
+export type OrbitPose = { position: [number, number, number]; target: [number, number, number] }
 
 const FLIGHT_WIDTH = 1.2
 const WINDOW_SIZE = 1.2
@@ -22,6 +24,9 @@ export type PlotData = {
   /** Why the last attempt to finish the outline failed; cleared by the next drawing action. */
   drawError: DrawError | TerraceError | null
   view: View
+  /** The view walk mode was entered from, restored by leaveWalk. */
+  walkReturnView: 'orbit' | 'top'
+  savedOrbit: OrbitPose | null
   existing: ExistingGround
   terraces: Terrace[]
   house: House
@@ -46,6 +51,12 @@ export type PlotActions = {
   /** Close the outline from the current points. Returns false if they are not a valid shape. */
   finishDrawing(): boolean
   toggleView(): void
+  /** Start walking. Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
+  enterWalk(): boolean
+  leaveWalk(): void
+  saveOrbitPose(pose: OrbitPose): void
+  /** The saved orbit pose, cleared as it is taken. */
+  takeOrbitPose(): OrbitPose | null
 
   confirmBoundary(): void
   cancelBoundary(): void
@@ -83,6 +94,8 @@ export function initialPlotState(): PlotData {
     draft: null,
     drawError: null,
     view: 'orbit',
+    walkReturnView: 'orbit',
+    savedOrbit: null,
     existing: { atHouse: -0.15, fall: 0 },
     terraces: [],
     house: defaultHouse(boundary),
@@ -189,7 +202,29 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return true
     },
 
-    toggleView: () => set({ view: get().view === 'orbit' ? 'top' : 'orbit' }),
+    toggleView() {
+      const { view } = get()
+      if (view !== 'walk') set({ view: view === 'orbit' ? 'top' : 'orbit' })
+    },
+
+    enterWalk() {
+      const { mode, pendingBoundary, view } = get()
+      if (mode !== 'select' || pendingBoundary !== null || view === 'walk') return false
+      set({ walkReturnView: view, view: 'walk' })
+      return true
+    },
+
+    leaveWalk() {
+      if (get().view === 'walk') set({ view: get().walkReturnView })
+    },
+
+    saveOrbitPose: (savedOrbit) => set({ savedOrbit }),
+
+    takeOrbitPose() {
+      const pose = get().savedOrbit
+      if (pose !== null) set({ savedOrbit: null })
+      return pose
+    },
 
     confirmBoundary() {
       const { pendingBoundary, terraces, selectedTerraceId, house } = get()

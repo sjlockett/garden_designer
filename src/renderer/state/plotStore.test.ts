@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { edgeLengths, polygonArea, rectangle } from '../plot/geometry'
 import { terracesOutside } from '../terrain/terraces'
-import { designOf, initialPlotState, usePlotStore } from './plotStore'
+import { designOf, initialPlotState, usePlotStore, type OrbitPose } from './plotStore'
 
 const store = () => usePlotStore.getState()
 
@@ -503,5 +503,59 @@ describe('design state', () => {
       expect(store().updateOpening('door', { offset: 100 })).toBe(false)
       expect(store().notice).toBe('That opening would overlap another or leave the wall.')
     })
+  })
+})
+
+describe('walk mode', () => {
+  it('enterWalk from orbit and leaveWalk returns to orbit', () => {
+    expect(store().enterWalk()).toBe(true)
+    expect(store().view).toBe('walk')
+    store().leaveWalk()
+    expect(store().view).toBe('orbit')
+  })
+
+  it('enterWalk from top returns to top', () => {
+    store().toggleView()
+    store().enterWalk()
+    store().leaveWalk()
+    expect(store().view).toBe('top')
+  })
+
+  it('enterWalk is refused while drawing', () => {
+    store().startDrawing()
+    expect(store().enterWalk()).toBe(false)
+    expect(store().view).toBe('orbit')
+  })
+
+  it('enterWalk is refused while a boundary change awaits confirmation', () => {
+    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'] } })
+    expect(store().enterWalk()).toBe(false)
+    expect(store().view).toBe('orbit')
+  })
+
+  it('enterWalk is refused when already walking, and leaving still returns to the first view', () => {
+    store().enterWalk()
+    expect(store().enterWalk()).toBe(false)
+    store().leaveWalk()
+    expect(store().view).toBe('orbit')
+  })
+
+  it('leaveWalk does nothing when not walking', () => {
+    store().toggleView()
+    store().leaveWalk()
+    expect(store().view).toBe('top')
+  })
+
+  it('toggleView does nothing while walking', () => {
+    store().enterWalk()
+    store().toggleView()
+    expect(store().view).toBe('walk')
+  })
+
+  it('takeOrbitPose returns the saved pose once', () => {
+    const pose: OrbitPose = { position: [1, 2, 3], target: [4, 5, 6] }
+    store().saveOrbitPose(pose)
+    expect(store().takeOrbitPose()).toEqual(pose)
+    expect(store().takeOrbitPose()).toBeNull()
   })
 })

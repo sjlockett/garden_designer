@@ -1,4 +1,4 @@
-import { distanceToSegment, edgeFrame, pointInPolygon, type Point } from '../plot/geometry'
+import { distanceToSegment, edgeFrame, inwardNormal, pointInPolygon, type Point } from '../plot/geometry'
 import { houseWall } from '../house/house'
 import { heightAt, terraceAt } from './height'
 import type { Design, StepFlight, Terrace } from './types'
@@ -211,4 +211,10 @@ export function deriveEdges(design: Design): DerivedEdges {
     for (let i = 0; i < t.outline.length; i++) walls.push(...deriveWalls(design, t, i, cuts, house))
   }
   return { walls, flights }
+}
+
+/** Unit direction from a wall run towards its higher side. 'outside' lower means the terrace side is higher. */
+export function wallHigherDir(run: WallRun, terrace: Terrace): Point {
+  const inward = inwardNormal(terrace.outline, run.edgeIndex)
+  return run.lowerSide === 'outside' ? inward : { x: -inward.x + 0, z: -inward.z + 0 }
 }

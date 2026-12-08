@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { rectangle, type Point } from '../plot/geometry'
 import { existingHeightAt } from '../terrain/height'
 import type { Design, Terrace } from '../terrain/types'
-import { deriveEdges, type WallRun } from '../terrain/edges'
+import { deriveEdges, wallHigherDir, type WallRun } from '../terrain/edges'
 import { inwardNormal, pointInPolygon } from '../plot/geometry'
-import { buildGroundGeometry, buildOutsideGeometry, buildWallGeometry, wallHigherDir } from './terrainMesh'
+import { buildGroundGeometry, buildOutsideGeometry, buildWallGeometry } from './terrainMesh'
 
 function patio(outline: Point[]): Terrace {
   return { id: 'patio', name: 'Patio', outline, height: -0.15, surface: 'paving', flights: [] }

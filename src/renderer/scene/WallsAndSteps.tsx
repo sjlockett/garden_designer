@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
-import { deriveEdges, type FlightInfo, type WallRun } from '../terrain/edges'
+import { deriveEdges, wallHigherDir, type FlightInfo, type WallRun } from '../terrain/edges'
 import type { Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
 import { usePlotStore } from '../state/plotStore'
-import { buildWallGeometry, wallHigherDir } from './terrainMesh'
+import { buildWallGeometry } from './terrainMesh'
 import { useDesign } from './useDesign'
 
 const WALL_COLOUR = '#9c958a'

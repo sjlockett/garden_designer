@@ -12,7 +12,7 @@ const STEP_COLOUR = '#b4ada2'
 
 /** A click (not a drag) on a wall or step in select mode stops there instead of reaching the ground and deselecting. */
 function keepSelection(e: ThreeEvent<MouseEvent>): void {
-  if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
+  if (e.delta > 4 || usePlotStore.getState().mode !== 'select' || usePlotStore.getState().view === 'walk') return
   e.stopPropagation()
 }
 

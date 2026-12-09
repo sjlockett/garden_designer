@@ -169,6 +169,15 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
     - Small visual gaps: the tops of walls round a sunken terrace are flat under sloping ground (up to about 1.5 cm). Step blocks can float or sink a few millimetres on a slope, and the riser top may flicker against the paving at some angles.
     - Tests still to add: clockwise outlines for the overlap, height and ground-mesh helpers, and component tests for the House panel, the confirm dialog and the tabs.
     - One e2e step waits a fixed 300 ms after "Draw terrace", which could be flaky.
+- **Milestone 3 done (2026-12-09):**
+  - Walk mode: press W or the Walk button to stand just outside the back door at eye height (1.65 m). WASD or the arrow keys walk, Shift hurries, the mouse looks around, and Esc (or "Leave walk mode") goes back to the view you came from, with the orbit camera where you left it.
+  - You follow the ground, up and down slopes and steps. The plot boundary, the house and retaining walls stop you and you slide along them. Walls block you from both sides, so steps are the only way between levels.
+  - Editing is switched off while walking: the toolbar and side panel are locked, and Walk is unavailable while drawing.
+  - End-to-end tests: `e2e/walk.spec.ts`. They ignore real mouse movement while the mouse is captured, so using the PC during a run doesn't break them.
+  - Design: `docs/superpowers/specs/2026-12-08-walk-mode-design.md`. Plan: `docs/superpowers/plans/2026-12-08-m3-walk-mode.md`.
+  - **Must handle in later milestones:**
+    - M4–5: objects join walk collisions by adding their footprints to `walkObstacles`.
+  - Known limits (accepted in the design): a flight narrower than about 0.5 m can't be walked through, steps have open sides, there is no slope limit, and a terrace walled all round with no steps can't be reached (or left, if the door opens onto it).
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

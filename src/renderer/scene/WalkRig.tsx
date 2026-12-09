@@ -6,10 +6,11 @@ import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdli
 import { usePlotStore } from '../state/plotStore'
 import { deriveEdges } from '../terrain/edges'
 import { EYE_HEIGHT, easeHeight, walkGroundAt } from '../walk/ground'
-import { createHeldKeys, MAX_DT, walkDelta } from '../walk/input'
+import { MAX_DT, walkDelta } from '../walk/input'
 import { moveWalker } from '../walk/move'
 import { walkObstacles } from '../walk/obstacles'
 import { walkStart } from '../walk/start'
+import { useHeldKeys } from '../walk/useHeldKeys'
 import { useDesign } from './useDesign'
 
 /** The canvas: clicking it (re)captures the mouse for looking around. */
@@ -31,8 +32,7 @@ export function WalkRig() {
   const controls = useRef<PointerLockControlsImpl>(null)
   const pos = useRef(start.position)
   const eye = useRef(walkGroundAt(design, edges, start.position) + EYE_HEIGHT)
-  const keys = useMemo(() => createHeldKeys(window), [])
-  useEffect(() => () => keys.dispose(), [keys])
+  const keys = useHeldKeys()
 
   useLayoutEffect(() => {
     const cam = camera.current
@@ -74,7 +74,7 @@ export function WalkRig() {
     const length = Math.hypot(look.x, look.z)
     if (length > 1e-6) {
       const forward = { x: look.x / length, z: look.z / length }
-      pos.current = moveWalker(pos.current, walkDelta(keys.held, forward, dt), obstacles)
+      pos.current = moveWalker(pos.current, walkDelta(keys.current, forward, dt), obstacles)
     }
     eye.current = easeHeight(eye.current, walkGroundAt(design, edges, pos.current) + EYE_HEIGHT, Math.min(dt, MAX_DT))
     cam.position.set(pos.current.x, eye.current, pos.current.z)

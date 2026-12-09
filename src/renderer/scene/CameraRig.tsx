@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MOUSE, type PerspectiveCamera as PerspectiveCameraImpl } from 'three'
 import { useThree } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
@@ -7,33 +7,47 @@ import { usePlotStore } from '../state/plotStore'
 import { fitTopView } from './fit'
 import { WalkRig } from './WalkRig'
 
-/** Orbit view. Leaving it for walk mode saves where it was; coming back from walk mode restores that. */
+/**
+ * Orbit view. Leaving it for walk mode saves where it was; coming back from walk mode restores that.
+ * The controls are given this rig's own camera and mount only once it exists: left to drei, they would
+ * first be built for whatever camera was the default (the walk camera, on the way back), and the
+ * restored pose would go into controls that are thrown away a moment later.
+ */
 function OrbitRig() {
-  const camera = useRef<PerspectiveCameraImpl>(null)
+  const [camera, setCamera] = useState<PerspectiveCameraImpl | null>(null)
   const controls = useRef<OrbitControlsImpl>(null)
 
   useLayoutEffect(() => {
+    const ctl = controls.current
+    if (camera === null || ctl === null) return
     const pose = usePlotStore.getState().takeOrbitPose()
-    if (pose !== null && camera.current !== null && controls.current !== null) {
-      camera.current.position.set(...pose.position)
-      controls.current.target.set(...pose.target)
-      controls.current.update()
+    if (pose !== null) {
+      camera.position.set(...pose.position)
+      ctl.target.set(...pose.target)
+      ctl.update()
     }
     return () => {
-      const cam = camera.current
-      const ctl = controls.current
-      if (usePlotStore.getState().view !== 'walk' || cam === null || ctl === null) return
+      if (usePlotStore.getState().view !== 'walk') return
       usePlotStore.getState().saveOrbitPose({
-        position: [cam.position.x, cam.position.y, cam.position.z],
+        position: [camera.position.x, camera.position.y, camera.position.z],
         target: [ctl.target.x, ctl.target.y, ctl.target.z]
       })
     }
-  }, [])
+  }, [camera])
 
   return (
     <>
-      <PerspectiveCamera ref={camera} makeDefault position={[14, 12, 14]} fov={50} near={0.1} far={500} />
-      <OrbitControls ref={controls} makeDefault maxPolarAngle={Math.PI / 2 - 0.02} minDistance={1} maxDistance={120} />
+      <PerspectiveCamera ref={setCamera} makeDefault position={[14, 12, 14]} fov={50} near={0.1} far={500} />
+      {camera !== null && (
+        <OrbitControls
+          ref={controls}
+          camera={camera}
+          makeDefault
+          maxPolarAngle={Math.PI / 2 - 0.02}
+          minDistance={1}
+          maxDistance={120}
+        />
+      )}
     </>
   )
 }

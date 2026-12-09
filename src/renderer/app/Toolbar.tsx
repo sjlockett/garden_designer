@@ -13,12 +13,14 @@ export function Toolbar({ version }: { version: string }) {
   const mode = usePlotStore((s) => s.mode)
   const view = usePlotStore((s) => s.view)
   const snapStep = usePlotStore((s) => s.snapStep)
-  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep } = usePlotStore.getState()
+  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep, enterWalk } = usePlotStore.getState()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return
-      if (e.key === 't' || e.key === 'T') {
+      if (e.code === 'KeyW' && !e.repeat) {
+        if (usePlotStore.getState().enterWalk()) e.preventDefault()
+      } else if (e.key === 't' || e.key === 'T') {
         usePlotStore.getState().toggleView()
         e.preventDefault()
       }
@@ -31,7 +33,7 @@ export function Toolbar({ version }: { version: string }) {
   const drawingTerrace = mode === 'draw-terrace'
 
   return (
-    <header className="toolbar">
+    <header className="toolbar" inert={view === 'walk'}>
       <span className="brand">Garden Designer</span>
       {version && <span className="version">v{version}</span>}
 
@@ -60,6 +62,15 @@ export function Toolbar({ version }: { version: string }) {
           onClick={toggleView}
         >
           Top view
+        </button>
+        <button
+          type="button"
+          data-testid="walk"
+          title="Walk around (W)"
+          disabled={mode !== 'select'}
+          onClick={() => enterWalk()}
+        >
+          Walk
         </button>
         <label className="field-inline">
           Snap

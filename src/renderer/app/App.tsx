@@ -4,10 +4,12 @@ import { usePlotStore } from '../state/plotStore'
 import { ConfirmBoundary } from './ConfirmBoundary'
 import { SidePanel } from './SidePanel'
 import { Toolbar } from './Toolbar'
+import { WalkOverlay } from './WalkOverlay'
 
 function ViewHint() {
   const view = usePlotStore((s) => s.view)
   const mode = usePlotStore((s) => s.mode)
+  if (view === 'walk') return null
   const camera =
     view === 'top'
       ? 'Drag to pan · Scroll to zoom · T for 3D view'
@@ -18,6 +20,7 @@ function ViewHint() {
 
 export function App() {
   const [version, setVersion] = useState<string>('')
+  const walking = usePlotStore((s) => s.view === 'walk')
 
   useEffect(() => {
     window.gardenApi
@@ -33,6 +36,7 @@ export function App() {
         <main className="viewport" data-testid="viewport">
           <GardenScene />
           <ViewHint />
+          {walking && <WalkOverlay />}
         </main>
         <SidePanel />
       </div>

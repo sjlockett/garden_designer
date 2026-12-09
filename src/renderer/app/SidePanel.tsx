@@ -29,6 +29,7 @@ function Notice() {
 export function SidePanel() {
   const [tab, setTab] = useState<Tab>('plot')
   const mode = usePlotStore((s) => s.mode)
+  const walking = usePlotStore((s) => s.view === 'walk')
 
   // Starting a drawing shows the panel that explains it.
   useEffect(() => {
@@ -37,7 +38,7 @@ export function SidePanel() {
   }, [mode])
 
   return (
-    <aside className="panel">
+    <aside className="panel" inert={walking}>
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button

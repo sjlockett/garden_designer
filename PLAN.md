@@ -177,6 +177,12 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Design: `docs/superpowers/specs/2026-12-08-walk-mode-design.md`. Plan: `docs/superpowers/plans/2026-12-08-m3-walk-mode.md`.
   - **Must handle in later milestones:**
     - M4–5: objects join walk collisions by adding their footprints to `walkObstacles`.
+  - Deferred polish from review:
+    - Alt-tabbing away while walking may drop you back to the orbit view instead of showing "Click to look around". This couldn't be checked automatically.
+    - On a tiny plot with no free spot near the door, the start spot isn't checked against walls.
+    - The Walk button looks enabled while a "redraw the plot?" confirmation is open (it does nothing).
+    - Clicking the view within about a second of leaving walk mode logs a harmless console error.
+  - Run `GARDEN_DISPLAY=secondary npm run dev` (or the e2e tests) to open the window on a second screen.
   - Known limits (accepted in the design): a flight narrower than about 0.5 m can't be walked through, steps have open sides, there is no slope limit, and a terrace walled all round with no steps can't be reached (or left, if the door opens onto it).
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 

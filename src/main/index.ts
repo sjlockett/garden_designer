@@ -1,5 +1,26 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, shell } from 'electron'
+
+/**
+ * GARDEN_DISPLAY=secondary opens the window centred on a screen other than the main one (for test runs
+ * and try-outs that shouldn't take over the main screen). Without it, or with only one screen, the
+ * window opens where Electron puts it.
+ */
+function placeOnSecondaryDisplay(win: BrowserWindow): void {
+  if (process.env['GARDEN_DISPLAY'] !== 'secondary') return
+  const primary = screen.getPrimaryDisplay()
+  const other = screen.getAllDisplays().find((d) => d.id !== primary.id)
+  if (other === undefined) return
+  const area = other.workArea
+  const width = Math.min(1400, area.width)
+  const height = Math.min(900, area.height)
+  win.setBounds({
+    x: area.x + Math.round((area.width - width) / 2),
+    y: area.y + Math.round((area.height - height) / 2),
+    width,
+    height
+  })
+}
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -18,6 +39,7 @@ function createWindow(): BrowserWindow {
     }
   })
 
+  placeOnSecondaryDisplay(win)
   win.once('ready-to-show', () => win.show())
 
   // Never navigate the app window away; open external links in the default browser.

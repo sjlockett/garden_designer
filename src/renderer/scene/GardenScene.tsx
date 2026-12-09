@@ -7,6 +7,7 @@ import { TerraceHandles } from './TerraceHandles'
 import { TerrainGround } from './TerrainGround'
 import { WallsAndSteps } from './WallsAndSteps'
 import { HouseMesh } from './HouseMesh'
+import { CameraProbe } from './CameraProbe'
 
 export function GardenScene() {
   const mode = usePlotStore((s) => s.mode)
@@ -50,9 +51,10 @@ export function GardenScene() {
       )}
 
       {(mode === 'draw-plot' || mode === 'draw-terrace') && <DrawOutlineTool />}
-      {mode === 'select' && <TerraceHandles />}
+      {mode === 'select' && view !== 'walk' && <TerraceHandles />}
 
       <CameraRig />
+      <CameraProbe />
     </Canvas>
   )
 }

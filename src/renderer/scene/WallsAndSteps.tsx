@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
-import { deriveEdges, type FlightInfo, type WallRun } from '../terrain/edges'
+import { deriveEdges, wallHigherDir, type FlightInfo, type WallRun } from '../terrain/edges'
 import type { Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
 import { usePlotStore } from '../state/plotStore'
-import { buildWallGeometry, wallHigherDir } from './terrainMesh'
+import { buildWallGeometry } from './terrainMesh'
 import { useDesign } from './useDesign'
 
 const WALL_COLOUR = '#9c958a'
@@ -12,7 +12,7 @@ const STEP_COLOUR = '#b4ada2'
 
 /** A click (not a drag) on a wall or step in select mode stops there instead of reaching the ground and deselecting. */
 function keepSelection(e: ThreeEvent<MouseEvent>): void {
-  if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
+  if (e.delta > 4 || usePlotStore.getState().mode !== 'select' || usePlotStore.getState().view === 'walk') return
   e.stopPropagation()
 }
 

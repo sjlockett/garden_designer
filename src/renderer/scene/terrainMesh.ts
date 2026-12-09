@@ -1,8 +1,8 @@
 import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'three'
-import { inwardNormal, type Point } from '../plot/geometry'
+import { type Point } from '../plot/geometry'
 import { WALL_THICKNESS, type WallRun } from '../terrain/edges'
 import { existingHeightAt } from '../terrain/height'
-import type { Design, Terrace } from '../terrain/types'
+import type { Design } from '../terrain/types'
 
 const toVector2 = (p: Point): Vector2 => new Vector2(p.x, -p.z)
 
@@ -41,12 +41,6 @@ function flatGeometry(
 /** The plot polygon with terrace holes, triangulated, at the existing ground height, facing up. */
 export function buildGroundGeometry(design: Design): BufferGeometry {
   return flatGeometry(design.boundary, design.terraces.map((t) => t.outline), (p) => existingHeightAt(design, p))
-}
-
-/** Unit direction from a wall run towards its higher side. 'outside' lower means the terrace side is higher. */
-export function wallHigherDir(run: WallRun, terrace: Terrace): Point {
-  const inward = inwardNormal(terrace.outline, run.edgeIndex)
-  return run.lowerSide === 'outside' ? inward : { x: -inward.x + 0, z: -inward.z + 0 }
 }
 
 /**

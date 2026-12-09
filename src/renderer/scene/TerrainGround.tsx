@@ -31,7 +31,7 @@ function TerraceTop({ terrace, selected }: { terrace: Terrace; selected: boolean
   const shape = useMemo(() => new Shape(terrace.outline.map((p) => new Vector2(p.x, -p.z))), [terrace.outline])
 
   const onClick = (e: ThreeEvent<MouseEvent>): void => {
-    if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
+    if (e.delta > 4 || usePlotStore.getState().mode !== 'select' || usePlotStore.getState().view === 'walk') return
     e.stopPropagation()
     selectTerrace(terrace.id)
   }
@@ -55,7 +55,7 @@ export function TerrainGround() {
   const selectTerrace = usePlotStore((s) => s.selectTerrace)
   /** Clicking empty ground in select mode deselects the terrace. */
   const clearSelection = (e: ThreeEvent<MouseEvent>): void => {
-    if (e.delta > 4 || usePlotStore.getState().mode !== 'select') return
+    if (e.delta > 4 || usePlotStore.getState().mode !== 'select' || usePlotStore.getState().view === 'walk') return
     selectTerrace(null)
   }
 

@@ -1,117 +1,113 @@
-import { memo, useMemo } from 'react'
-import { BoxGeometry, MeshStandardMaterial } from 'three'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { BoxGeometry, Color, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
+import type { ThreeEvent } from '@react-three/fiber'
 import { deriveEdges } from '../terrain/edges'
-import type { Design } from '../terrain/types'
 import { benchLayout } from '../objects/ground'
-import { BENCH_BACK, BENCH_DEPTH, BENCH_SEAT } from '../objects/bench'
 import { objectsInTheWay } from '../objects/placement'
 import type { Bench } from '../objects/types'
-import type { DerivedEdges } from '../terrain/edges'
 import { usePlotStore } from '../state/plotStore'
 import { clickObject, FLAGGED_COLOUR, SELECTED_COLOUR, type ObjectPointerDown } from './PlantsMesh'
+import { BENCH_SLAT_COUNT, benchPartTransforms, growCapacity, type BoxPart } from './objectInstances'
 import { useDesign } from './useDesign'
 
 const WOOD = '#a77b4f'
-const LEG_SIZE = 0.06
-const SLAT_COUNT = 4
-const SLAT_THICKNESS = 0.04
-const BACK_THICKNESS = 0.04
+const scratch = new Object3D()
+const colour = new Color()
 
-const woodMaterial = new MeshStandardMaterial({ color: WOOD })
-const selectedMaterial = new MeshStandardMaterial({ color: SELECTED_COLOUR })
-const flaggedMaterial = new MeshStandardMaterial({ color: FLAGGED_COLOUR })
+type PartKind = 'slats' | 'back' | 'legs'
+const PER_BENCH: Record<PartKind, number> = { slats: BENCH_SLAT_COUNT, back: 1, legs: 4 }
 
-const unitBox = new BoxGeometry(1, 1, 1)
-
-type Props = {
-  bench: Bench
-  seatY: number
-  legs: { p: { x: number; z: number }; groundY: number }[]
-  tint: 'none' | 'selected' | 'flagged'
-  onObjectPointerDown?: ObjectPointerDown
+function partsOf(t: ReturnType<typeof benchPartTransforms>, kind: PartKind): BoxPart[] {
+  return kind === 'back' ? [t.back] : t[kind]
 }
 
-const BenchModel = memo(function BenchModel({ bench, seatY, legs, tint, onObjectPointerDown }: Props) {
-  const material = tint === 'selected' ? selectedMaterial : tint === 'flagged' ? flaggedMaterial : woodMaterial
-  const rotY = (bench.rotation * Math.PI) / 180
-  const slatDepth = (BENCH_DEPTH - 0.1) / SLAT_COUNT
-  const slats = Array.from({ length: SLAT_COUNT }, (_, i) => -BENCH_DEPTH / 2 + 0.05 + slatDepth * (i + 0.5))
-  const backHeight = BENCH_BACK - BENCH_SEAT
+type Layout = { bench: Bench; parts: ReturnType<typeof benchPartTransforms> }
+
+function BenchParts({ kind, layouts, tints, onObjectPointerDown }: {
+  kind: PartKind
+  layouts: Layout[]
+  tints: ('none' | 'selected' | 'flagged')[]
+  onObjectPointerDown?: ObjectPointerDown
+}) {
+  const per = PER_BENCH[kind]
+  const capacity = useRef(0)
+  capacity.current = growCapacity(capacity.current, layouts.length * per)
+  const cap = capacity.current
+  const geometry = useMemo(() => new BoxGeometry(1, 1, 1), [])
+  const material = useMemo(() => new MeshStandardMaterial({ color: '#ffffff' }), [])
+  useLayoutEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
+  const ref = useRef<InstancedMesh>(null)
+
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    if (mesh === null) return
+    layouts.forEach(({ parts }, b) => {
+      partsOf(parts, kind).forEach((p, j) => {
+        const i = b * per + j
+        scratch.position.set(p.position.x, p.position.y, p.position.z)
+        scratch.rotation.set(0, p.rotationY, 0)
+        scratch.scale.set(p.scale.x, p.scale.y, p.scale.z)
+        scratch.updateMatrix()
+        mesh.setMatrixAt(i, scratch.matrix)
+        const tint = tints[b]
+        mesh.setColorAt(i, colour.set(tint === 'selected' ? SELECTED_COLOUR : tint === 'flagged' ? FLAGGED_COLOUR : WOOD))
+      })
+    })
+    mesh.count = layouts.length * per
+    mesh.instanceMatrix.needsUpdate = true
+    if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [layouts, tints, kind, per, cap])
+
+  const benchAt = (e: { instanceId?: number }) =>
+    e.instanceId === undefined ? undefined : layouts[Math.floor(e.instanceId / per)]?.bench
   return (
-    <group
-      position={[bench.position.x, 0, bench.position.z]}
-      rotation-y={rotY}
-      onPointerDown={(e) => {
-        if (onObjectPointerDown !== undefined) onObjectPointerDown(bench.id, e)
+    <instancedMesh
+      key={`${kind}-${cap}`}
+      ref={ref}
+      args={[geometry, material, cap]}
+      castShadow
+      receiveShadow
+      frustumCulled={false}
+      onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+        const b = benchAt(e)
+        if (b !== undefined && onObjectPointerDown !== undefined) onObjectPointerDown(b.id, e)
       }}
-      onClick={(e) => clickObject(bench.id, e)}
-    >
-      {slats.map((z, i) => (
-        <mesh
-          key={i}
-          geometry={unitBox}
-          material={material}
-          position={[0, seatY - SLAT_THICKNESS / 2, z]}
-          scale={[bench.length, SLAT_THICKNESS, slatDepth * 0.85]}
-          castShadow
-          receiveShadow
-        />
-      ))}
-      <mesh
-        geometry={unitBox}
-        material={material}
-        position={[0, seatY + backHeight / 2, -BENCH_DEPTH / 2 + BACK_THICKNESS / 2]}
-        scale={[bench.length, backHeight, BACK_THICKNESS]}
-        castShadow
-        receiveShadow
-      />
-      {legs.map((l, i) => {
-        // Leg points are in world plan; convert to the bench's local frame (rotation-y of rotY).
-        const dx = l.p.x - bench.position.x
-        const dz = l.p.z - bench.position.z
-        const lx = dx * Math.cos(rotY) - dz * Math.sin(rotY)
-        const lz = dx * Math.sin(rotY) + dz * Math.cos(rotY)
-        const h = seatY - SLAT_THICKNESS - l.groundY
-        return (
-          <mesh
-            key={i}
-            geometry={unitBox}
-            material={material}
-            position={[lx, l.groundY + h / 2, lz]}
-            scale={[LEG_SIZE, h, LEG_SIZE]}
-            castShadow
-            receiveShadow
-          />
-        )
-      })}
-    </group>
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        const b = benchAt(e)
+        if (b !== undefined) clickObject(b.id, e)
+      }}
+    />
   )
-})
+}
 
 export function BenchesMesh({ onObjectPointerDown }: { onObjectPointerDown?: ObjectPointerDown }) {
-  const design: Design = useDesign()
+  const design = useDesign()
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
-  const edges: DerivedEdges = useMemo(() => deriveEdges(design), [design])
+  const edges = useMemo(() => deriveEdges(design), [design])
   const flagged = useMemo(() => new Set(objectsInTheWay(design, edges)), [design, edges])
-  const layouts = useMemo(
+  const layouts = useMemo<Layout[]>(
     () =>
       design.objects
         .filter((o): o is Bench => o.kind === 'bench')
-        .map((b) => ({ bench: b, ...benchLayout(design, edges, b) })),
+        .map((bench) => {
+          const { seatY, legs } = benchLayout(design, edges, bench)
+          return { bench, parts: benchPartTransforms(bench, seatY, legs) }
+        }),
     [design, edges]
+  )
+  const tints = useMemo(
+    () =>
+      layouts.map(({ bench }) =>
+        bench.id === selectedId && view !== 'walk' ? ('selected' as const) : flagged.has(bench.id) ? ('flagged' as const) : ('none' as const)
+      ),
+    [layouts, selectedId, view, flagged]
   )
   return (
     <group>
-      {layouts.map(({ bench, seatY, legs }) => (
-        <BenchModel
-          key={bench.id}
-          bench={bench}
-          seatY={seatY}
-          legs={legs}
-          tint={bench.id === selectedId && view !== 'walk' ? 'selected' : flagged.has(bench.id) ? 'flagged' : 'none'}
-          onObjectPointerDown={onObjectPointerDown}
-        />
+      {(['slats', 'back', 'legs'] as const).map((k) => (
+        <BenchParts key={k} kind={k} layouts={layouts} tints={tints} onObjectPointerDown={onObjectPointerDown} />
       ))}
     </group>
   )

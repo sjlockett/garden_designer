@@ -58,15 +58,15 @@ export function objectsOutside(boundary: Point[], objects: GardenObject[]): Gard
 export function conflictMessage(c: Conflict): string {
   switch (c) {
     case 'outside-plot':
-      return 'Must stay inside the plot'
+      return 'That spot is outside the plot.'
     case 'wall':
-      return "Can't stand on a retaining wall"
+      return 'That spot is on a retaining wall.'
     case 'flight':
-      return "Can't stand on steps"
+      return 'That spot is on a flight of steps.'
     case 'bench':
-      return 'Overlaps a bench'
+      return 'That spot overlaps a bench.'
     case 'plant':
-      return 'A plant is in the way'
+      return 'That spot is on a plant.'
   }
 }
 

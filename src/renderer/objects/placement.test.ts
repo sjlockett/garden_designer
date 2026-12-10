@@ -127,3 +127,13 @@ describe('duplicateSpot', () => {
     expect(duplicateSpot(d, deriveEdges(d), huge, 0.5)).toBeNull()
   })
 })
+
+describe('conflictMessage copy', () => {
+  it('uses the exact strings', () => {
+    expect(conflictMessage('outside-plot')).toBe('That spot is outside the plot.')
+    expect(conflictMessage('wall')).toBe('That spot is on a retaining wall.')
+    expect(conflictMessage('flight')).toBe('That spot is on a flight of steps.')
+    expect(conflictMessage('bench')).toBe('That spot overlaps a bench.')
+    expect(conflictMessage('plant')).toBe('That spot is on a plant.')
+  })
+})

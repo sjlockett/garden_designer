@@ -35,7 +35,7 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
         <input
           value={terrace.name}
           data-testid="terrace-name"
-          onChange={(e) => updateTerrace(terrace.id, { name: e.target.value })}
+          onChange={(e) => updateTerrace(terrace.id, { name: e.target.value }, `terrace-name:${terrace.id}`)}
         />
       </label>
       <label className="field">

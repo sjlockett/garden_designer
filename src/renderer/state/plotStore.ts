@@ -4,6 +4,7 @@ import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } fro
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
 import type { GardenObject } from '../objects/types'
+import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from './history'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
 export type { GroundType }
@@ -37,6 +38,10 @@ export type PlotData = {
   notice: string | null
   /** A new boundary waiting for confirmation because it would remove terraces (by name). */
   pendingBoundary: { boundary: Point[]; removes: string[] } | null
+  /** Undo and redo snapshots of the design. */
+  history: History
+  /** True while a handle drag is in progress; undo and redo wait for it to finish. */
+  dragging: boolean
 }
 
 export type PlotActions = {
@@ -69,7 +74,8 @@ export type PlotActions = {
 
   startTerrace(): void
   selectTerrace(id: string | null): void
-  updateTerrace(id: string, patch: Partial<Pick<Terrace, 'name' | 'height' | 'surface'>>): void
+  /** `group`: consecutive updates with the same key (e.g. typing a name) make one undo step. */
+  updateTerrace(id: string, patch: Partial<Pick<Terrace, 'name' | 'height' | 'surface'>>, group?: string): void
   setTerraceOutline(id: string, outline: Point[]): TerraceError | null
   setTerraceEdgeLength(id: string, index: number, length: number): boolean
   deleteTerrace(id: string): void
@@ -82,6 +88,14 @@ export type PlotActions = {
   addWindow(): boolean
   updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
   removeOpening(id: string): boolean
+
+  /** Step back one design change. Refused (false) while drawing, confirming a boundary, dragging or walking. */
+  undo(): boolean
+  /** Reapply the last undone change; refused in the same situations as undo. */
+  redo(): boolean
+  canUndo(): boolean
+  canRedo(): boolean
+  setDragging(on: boolean): void
 }
 
 export type PlotStore = PlotData & PlotActions
@@ -104,7 +118,9 @@ export function initialPlotState(): PlotData {
     objects: [],
     selectedTerraceId: null,
     notice: null,
-    pendingBoundary: null
+    pendingBoundary: null,
+    history: emptyHistory(),
+    dragging: false
   }
 }
 
@@ -112,15 +128,50 @@ export function designOf(s: PlotData): Design {
   return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, objects: s.objects }
 }
 
+const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'objects'] as const satisfies readonly (keyof Design)[]
+
+/** Whether applying `patch` would change any design field's value (not just its identity). */
+function changesDesign(s: PlotData, patch: Partial<PlotData>): boolean {
+  return DESIGN_KEYS.some((k) => k in patch && patch[k] !== s[k] && JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
+}
+
+/** Undo and redo wait while a drawing, a boundary confirmation, a drag or a walk is in progress. */
+function historyBlocked(s: PlotData): boolean {
+  return s.mode !== 'select' || s.pendingBoundary !== null || s.dragging || s.view === 'walk'
+}
+
 let terraceCounter = 0
 let flightCounter = 0
 let windowCounter = 2
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  /** A successful design edit: apply it and clear any earlier refusal notice. */
-  const edit = (patch: Partial<PlotData>) => set({ ...patch, notice: null })
-
   const idle = { mode: 'select', draft: null, drawError: null } as const
+
+  /**
+   * A successful design edit: record an undo step if the design changes, apply it and clear any
+   * earlier refusal notice. Consecutive edits sharing a `group` key make a single step.
+   */
+  const edit = (patch: Partial<PlotData>, group?: string) => {
+    const s = get()
+    const history = changesDesign(s, patch) ? record(s.history, designOf(s), group) : s.history
+    set({ ...patch, history, notice: null })
+  }
+
+  /** Restore a design from history in a clean select mode, dropping a selection whose target vanished. */
+  const restore = (step: ReturnType<typeof undoStep>): boolean => {
+    if (!step) return false
+    const { design, history } = step
+    const { selectedTerraceId } = get()
+    set({
+      ...design,
+      history,
+      ...idle,
+      notice: null,
+      selectedTerraceId:
+        selectedTerraceId !== null && design.terraces.some((t) => t.id === selectedTerraceId) ? selectedTerraceId : null
+    })
+    return true
+  }
 
   const applyBoundary = (boundary: Point[]) =>
     edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, ...idle })
@@ -144,8 +195,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     return true
   }
 
-  const mapTerrace = (id: string, fn: (t: Terrace) => Terrace) =>
-    edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) })
+  const mapTerrace = (id: string, fn: (t: Terrace) => Terrace, group?: string) =>
+    edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) }, group)
 
   return {
     ...initialPlotState(),
@@ -172,7 +223,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return true
     },
 
-    setGroundType: (groundType) => set({ groundType }),
+    setGroundType: (groundType) => edit({ groundType }),
     setSnapStep: (snapStep) => set({ snapStep }),
 
     startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null, pendingBoundary: null }),
@@ -252,7 +303,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, pendingBoundary: null }),
     selectTerrace: (selectedTerraceId) => set({ selectedTerraceId }),
-    updateTerrace: (id, patch) => mapTerrace(id, (t) => ({ ...t, ...patch })),
+    updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
     setTerraceOutline(id, outline) {
       const terrace = get().terraces.find((t) => t.id === id)
@@ -356,6 +407,21 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       if (!opening || opening.kind === 'door') return false
       edit({ house: { ...house, openings: house.openings.filter((o) => o.id !== id) } })
       return true
-    }
+    },
+
+    undo() {
+      const s = get()
+      return !historyBlocked(s) && restore(undoStep(s.history, designOf(s)))
+    },
+
+    redo() {
+      const s = get()
+      return !historyBlocked(s) && restore(redoStep(s.history, designOf(s)))
+    },
+
+    canUndo: () => !historyBlocked(get()) && get().history.past.length > 0,
+    canRedo: () => !historyBlocked(get()) && get().history.future.length > 0,
+
+    setDragging: (dragging) => set({ dragging })
   }
 })

@@ -559,3 +559,218 @@ describe('walk mode', () => {
     expect(store().takeOrbitPose()).toBeNull()
   })
 })
+
+describe('undo history', () => {
+  type S = ReturnType<typeof store>
+  const tid = () => store().terraces[0].id
+  const fid = () => store().terraces[0].flights[0].id
+  const withTerrace = () => {
+    drawTerrace(patio)
+  }
+  const withFlight = () => {
+    drawTerrace(patio)
+    store().addFlight(tid(), 1)
+  }
+
+  const cases: [string, (() => void) | null, (s: S) => unknown][] = [
+    ['setRectangle', null, (s) => s.setRectangle(6, 5)],
+    ['setEdgeLength', null, (s) => s.setEdgeLength(1, 7)],
+    ['setGroundType', null, (s) => s.setGroundType('gravel')],
+    ['setExistingGround', null, (s) => s.setExistingGround({ fall: 1 })],
+    [
+      'terrace draw',
+      null,
+      (s) => {
+        s.startTerrace()
+        for (const p of patio) store().drawClick(p)
+        store().finishDrawing()
+      }
+    ],
+    ['updateTerrace', withTerrace, (s) => s.updateTerrace(tid(), { height: 0.3 })],
+    ['setTerraceOutline', withTerrace, (s) => s.setTerraceOutline(tid(), patio.map((p) => ({ ...p, z: p.z + 1 })))],
+    ['setTerraceEdgeLength', withTerrace, (s) => s.setTerraceEdgeLength(tid(), 1, 2)],
+    ['deleteTerrace', withTerrace, (s) => s.deleteTerrace(tid())],
+    ['addFlight', withTerrace, (s) => s.addFlight(tid(), 1)],
+    ['updateFlight', withFlight, (s) => s.updateFlight(tid(), fid(), { offset: 0.2, width: 1 })],
+    ['removeFlight', withFlight, (s) => s.removeFlight(tid(), fid())],
+    ['setHouse', null, (s) => s.setHouse({ width: 9 })],
+    ['addWindow', () => store().removeOpening('win-2'), (s) => s.addWindow()],
+    ['updateOpening', null, (s) => s.updateOpening('win-1', { sill: 1.1, height: 1 })],
+    ['removeOpening', null, (s) => s.removeOpening('win-1')],
+    [
+      'confirmBoundary',
+      () => {
+        drawTerrace(patio)
+        store().setRectangle(4, 4)
+      },
+      (s) => s.confirmBoundary()
+    ]
+  ]
+
+  it.each(cases)('%s is undoable and redoable', (_name, setup, action) => {
+    setup?.()
+    const before = designOf(store())
+    const stepsBefore = store().history.past.length
+    action(store())
+    const after = designOf(store())
+    expect(after).not.toEqual(before)
+    expect(store().history.past).toHaveLength(stepsBefore + 1)
+    expect(store().canUndo()).toBe(true)
+    expect(store().undo()).toBe(true)
+    expect(designOf(store())).toEqual(before)
+    expect(store().canRedo()).toBe(true)
+    expect(store().redo()).toBe(true)
+    expect(designOf(store())).toEqual(after)
+    expect(store().canRedo()).toBe(false)
+  })
+
+  it('typing a terrace name is one undo step', () => {
+    drawTerrace(patio)
+    const id = tid()
+    for (const name of ['D', 'De', 'Dec', 'Deck']) store().updateTerrace(id, { name }, `terrace-name:${id}`)
+    expect(store().terraces[0].name).toBe('Deck')
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].name).toBe('Patio')
+    expect(store().undo()).toBe(true)
+    expect(store().terraces).toEqual([])
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('a different edit between keystrokes splits the name into two steps', () => {
+    drawTerrace(patio)
+    const id = tid()
+    store().updateTerrace(id, { name: 'D' }, `terrace-name:${id}`)
+    store().setGroundType('gravel')
+    store().updateTerrace(id, { name: 'De' }, `terrace-name:${id}`)
+    store().undo()
+    expect(store().terraces[0].name).toBe('D')
+    expect(store().groundType).toBe('gravel')
+  })
+
+  it('setSnapStep, selection and view changes are not undo steps', () => {
+    drawTerrace(patio)
+    usePlotStore.setState({ history: { past: [], future: [], lastGroup: null } })
+    store().setSnapStep(0.1)
+    store().selectTerrace(null)
+    store().selectTerrace(tid())
+    store().toggleView()
+    store().toggleView()
+    store().enterWalk()
+    store().leaveWalk()
+    store().saveOrbitPose({ position: [1, 2, 3], target: [0, 0, 0] })
+    store().setNotice('hi')
+    store().startDrawing()
+    store().drawClick({ x: 0, z: 0 })
+    store().cancelDrawing()
+    store().setRectangle(4, 4)
+    store().cancelBoundary()
+    store().setDragging(true)
+    store().setDragging(false)
+    expect(store().canUndo()).toBe(false)
+    expect(store().history.past).toEqual([])
+  })
+
+  it('an edit that changes nothing is not an undo step', () => {
+    store().setGroundType('lawn')
+    store().setExistingGround({ fall: 0 })
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('undo is refused while drawing, confirming, dragging or walking', () => {
+    drawTerrace(patio)
+    store().setGroundType('gravel')
+    store().undo()
+    const refusedBoth = () => {
+      expect(store().canUndo()).toBe(false)
+      expect(store().canRedo()).toBe(false)
+      expect(store().undo()).toBe(false)
+      expect(store().redo()).toBe(false)
+    }
+
+    store().startDrawing()
+    refusedBoth()
+    store().cancelDrawing()
+
+    store().startTerrace()
+    refusedBoth()
+    store().cancelDrawing()
+
+    store().setRectangle(4, 4)
+    refusedBoth()
+    expect(store().boundary).toEqual(rectangle(10, 8))
+    store().cancelBoundary()
+
+    store().setDragging(true)
+    refusedBoth()
+    store().setDragging(false)
+
+    store().enterWalk()
+    refusedBoth()
+    store().leaveWalk()
+
+    expect(store().groundType).toBe('lawn')
+    expect(store().terraces).toHaveLength(1)
+    expect(store().canRedo()).toBe(true)
+    expect(store().redo()).toBe(true)
+    expect(store().groundType).toBe('gravel')
+  })
+
+  it('undo clears a selection whose object no longer exists', () => {
+    drawTerrace(patio)
+    const id = tid()
+    store().updateTerrace(id, { height: 0.3 })
+    expect(store().selectedTerraceId).toBe(id)
+    store().undo()
+    expect(store().selectedTerraceId).toBe(id)
+    store().undo()
+    expect(store().terraces).toEqual([])
+    expect(store().selectedTerraceId).toBeNull()
+    store().redo()
+    expect(store().terraces).toHaveLength(1)
+    expect(store().selectedTerraceId).toBeNull()
+  })
+
+  it('redo clears a selection whose terrace it removes', () => {
+    drawTerrace(patio)
+    const id = tid()
+    store().deleteTerrace(id)
+    store().undo()
+    store().selectTerrace(id)
+    store().redo()
+    expect(store().terraces).toEqual([])
+    expect(store().selectedTerraceId).toBeNull()
+  })
+
+  it('a successful undo returns to select mode and clears the notice', () => {
+    store().setGroundType('gravel')
+    store().setNotice('Something refused.')
+    usePlotStore.setState({ drawError: 'overlaps' })
+    expect(store().undo()).toBe(true)
+    expect(store().mode).toBe('select')
+    expect(store().draft).toBeNull()
+    expect(store().drawError).toBeNull()
+    expect(store().notice).toBeNull()
+  })
+
+  it('a new edit clears redo', () => {
+    store().setGroundType('gravel')
+    store().setGroundType('soil')
+    store().undo()
+    expect(store().canRedo()).toBe(true)
+    store().setExistingGround({ fall: 0.5 })
+    expect(store().canRedo()).toBe(false)
+    expect(store().redo()).toBe(false)
+    store().undo()
+    store().undo()
+    expect(store().groundType).toBe('lawn')
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('history holds at most 100 steps', () => {
+    for (let i = 1; i <= 120; i++) store().setExistingGround({ fall: i / 100 })
+    let undone = 0
+    while (store().undo()) undone++
+    expect(undone).toBe(100)
+    expect(store().existing.fall).toBeCloseTo(0.2, 9)
+  })
+})

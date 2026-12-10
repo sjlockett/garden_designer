@@ -1,5 +1,5 @@
 import { distanceToSegment, type Point } from '../plot/geometry'
-import { WALL_THICKNESS, wallHigherDir, type DerivedEdges } from '../terrain/edges'
+import { wallRunFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
 
 /** A line the walker's body circle may not overlap. */
@@ -19,14 +19,13 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
 
   for (const run of edges.walls) {
     const terrace = design.terraces.find((t) => t.id === run.terraceId)
-    if (terrace === undefined || run.samples.length === 0) continue
-    const h = wallHigherDir(run, terrace)
-    const front = run.samples.map((s) => s.p)
-    const back = front.map((p) => ({ x: p.x + h.x * WALL_THICKNESS, z: p.z + h.z * WALL_THICKNESS }))
-    for (let k = 1; k < front.length; k++) {
-      segments.push({ a: front[k - 1], b: front[k] }, { a: back[k - 1], b: back[k] })
-    }
-    segments.push({ a: front[0], b: back[0] }, { a: front[front.length - 1], b: back[back.length - 1] })
+    if (terrace === undefined) continue
+    const quads = wallRunFootprints(run, terrace)
+    if (quads.length === 0) continue
+    for (const q of quads) segments.push({ a: q[0], b: q[1] }, { a: q[3], b: q[2] })
+    const first = quads[0]
+    const last = quads[quads.length - 1]
+    segments.push({ a: first[0], b: first[3] }, { a: last[1], b: last[2] })
   }
   return segments
 }

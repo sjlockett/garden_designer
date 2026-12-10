@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest'
+import { rectangle } from '../plot/geometry'
+import { deriveEdges } from '../terrain/edges'
+import { FLIGHT, fixtureDesign, patio } from '../walk/fixtures'
+import { newBench } from './bench'
+import { newPlant } from './plant'
+import { conflictMessage, conflicts, duplicateSpot, noWorse, objectsInTheWay, objectsOutside } from './placement'
+import type { Bench, GardenObject, Plant } from './types'
+
+const plantAt = (x: number, z: number, id = 'p1'): Plant => newPlant(id, 1, { x, z })
+const benchAt = (x: number, z: number, id = 'b1', rotation = 0): Bench => ({ ...newBench(id, 1, { x, z }), rotation })
+const withObjects = (terraces: ReturnType<typeof patio>[], objects: GardenObject[]) => ({ ...fixtureDesign(terraces), objects })
+
+describe('conflicts', () => {
+  it('plant centre on the wall is a wall conflict', () => {
+    const d = fixtureDesign([patio()])
+    expect(conflicts(d, deriveEdges(d), plantAt(2, -1.1))).toEqual(['wall'])
+  })
+
+  it('a plant in free ground has no conflicts', () => {
+    const d = fixtureDesign([patio()])
+    expect(conflicts(d, deriveEdges(d), plantAt(2, 2))).toEqual([])
+  })
+
+  it('plant crown may overhang the boundary', () => {
+    const d = fixtureDesign([])
+    expect(conflicts(d, deriveEdges(d), { ...plantAt(4.9, 0), spread: 2 })).toEqual([])
+  })
+
+  it('plant centre outside the boundary is outside-plot', () => {
+    const d = fixtureDesign([])
+    expect(conflicts(d, deriveEdges(d), plantAt(5.5, 0))).toEqual(['outside-plot'])
+  })
+
+  it('bench snapped across the boundary is outside-plot', () => {
+    const d = fixtureDesign([])
+    expect(conflicts(d, deriveEdges(d), benchAt(4.5, 0))).toEqual(['outside-plot'])
+  })
+
+  it('bench over the flight is a flight conflict', () => {
+    const d = fixtureDesign([patio([FLIGHT])])
+    const e = deriveEdges(d)
+    expect(conflicts(d, e, benchAt(0, -1.1))).toContain('flight')
+  })
+
+  it('bench over a wall is a wall conflict', () => {
+    const d = fixtureDesign([patio()])
+    expect(conflicts(d, deriveEdges(d), benchAt(3, -1.1))).toEqual(['wall'])
+  })
+
+  it('bench over a plant centre conflicts, and a plant in a bench conflicts', () => {
+    const b = benchAt(0, 2, 'b1')
+    const p = plantAt(0.2, 2, 'p1')
+    const d = withObjects([], [b, p])
+    const e = deriveEdges(d)
+    expect(conflicts(d, e, b)).toEqual(['plant'])
+    expect(conflicts(d, e, p)).toEqual(['bench'])
+    // the same for a candidate that is not yet in the design
+    expect(conflicts(withObjects([], [p]), e, b)).toEqual(['plant'])
+    expect(conflicts(withObjects([], [b]), e, p)).toEqual(['bench'])
+  })
+
+  it('two benches overlapping conflict', () => {
+    const d = withObjects([], [benchAt(0, 2, 'b1')])
+    expect(conflicts(d, deriveEdges(d), benchAt(0.5, 2, 'b2'))).toEqual(['bench'])
+  })
+
+  it('ignoreId lets an object move onto its own old spot', () => {
+    const b = benchAt(0, 2, 'b1')
+    const d = withObjects([], [b])
+    const e = deriveEdges(d)
+    const moved = { ...b, id: 'b2' }
+    expect(conflicts(d, e, moved)).toEqual(['bench'])
+    expect(conflicts(d, e, moved, 'b1')).toEqual([])
+  })
+})
+
+describe('noWorse', () => {
+  it('accepts a subset and refuses a new conflict', () => {
+    expect(noWorse(['wall'], ['wall'])).toBe(true)
+    expect(noWorse(['wall'], [])).toBe(true)
+    expect(noWorse(['wall'], ['wall', 'bench'])).toBe(false)
+  })
+})
+
+describe('objectsInTheWay / objectsOutside', () => {
+  it('lists ids that sit on a wall or flight only', () => {
+    const d = withObjects([patio([FLIGHT])], [plantAt(2, -1.1, 'onwall'), plantAt(2, 2, 'free'), benchAt(0, -1.1, 'onflight')])
+    expect(objectsInTheWay(d, deriveEdges(d)).sort()).toEqual(['onflight', 'onwall'])
+  })
+
+  it('objectsOutside applies the outside-plot rule only', () => {
+    const plant = plantAt(6, 0, 'out')
+    const bench = benchAt(4.5, 0, 'edge')
+    const inside = plantAt(0, 0, 'in')
+    const out = objectsOutside(rectangle(10, 8), [plant, bench, inside])
+    expect(out.map((o) => o.id)).toEqual(['out', 'edge'])
+  })
+})
+
+describe('conflictMessage', () => {
+  it('has copy for every conflict', () => {
+    for (const c of ['outside-plot', 'wall', 'flight', 'bench', 'plant'] as const) expect(conflictMessage(c).length).toBeGreaterThan(0)
+  })
+})
+
+describe('duplicateSpot', () => {
+  it('offsets by max(snap, 0.5) and searches outwards when blocked', () => {
+    const p = plantAt(0, 2, 'p1')
+    const d = withObjects([], [p])
+    const e = deriveEdges(d)
+    expect(duplicateSpot(d, e, p, 0.1)).toEqual({ x: 0.5, z: 2.5 })
+    expect(duplicateSpot(d, e, p, 1)).toEqual({ x: 1, z: 3 })
+    // block the first candidate with a bench; a different spot is found
+    const blocker = benchAt(0.5, 2.5, 'b2')
+    const d2 = withObjects([], [p, blocker])
+    const spot = duplicateSpot(d2, e, p, 0.1)
+    expect(spot).not.toBeNull()
+    expect(spot).not.toEqual({ x: 0.5, z: 2.5 })
+    expect(conflicts(d2, e, { ...p, position: spot! }, 'p1')).toEqual([])
+  })
+
+  it('returns null when nothing within 5 m is free', () => {
+    const d = withObjects([patio()], [])
+    // a plot entirely covered by walls is awkward; use a bench that is too big to fit anywhere instead
+    const huge: Bench = { ...benchAt(0, 0), length: 30 }
+    expect(duplicateSpot(d, deriveEdges(d), huge, 0.5)).toBeNull()
+  })
+})

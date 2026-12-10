@@ -218,3 +218,44 @@ export function wallHigherDir(run: WallRun, terrace: Terrace): Point {
   const inward = inwardNormal(terrace.outline, run.edgeIndex)
   return run.lowerSide === 'outside' ? inward : { x: -inward.x + 0, z: -inward.z + 0 }
 }
+
+/** One quad per consecutive sample pair of a wall run: front on the wall line, back WALL_THICKNESS towards the higher side. */
+export function wallRunFootprints(run: WallRun, terrace: Terrace): Point[][] {
+  if (run.samples.length === 0) return []
+  const h = wallHigherDir(run, terrace)
+  const front = run.samples.map((s) => s.p)
+  const back = front.map((p) => ({ x: p.x + h.x * WALL_THICKNESS, z: p.z + h.z * WALL_THICKNESS }))
+  const quads: Point[][] = []
+  for (let k = 1; k < front.length; k++) quads.push([front[k - 1], front[k], back[k], back[k - 1]])
+  return quads
+}
+
+/** Every retaining-wall footprint quad, for placement and collision. */
+export function wallFootprints(design: Design, edges: DerivedEdges): Point[][] {
+  return edges.walls.flatMap((run) => {
+    const terrace = design.terraces.find((t) => t.id === run.terraceId)
+    return terrace === undefined ? [] : wallRunFootprints(run, terrace)
+  })
+}
+
+function rectCorners(r: { centre: Point; along: Point; width: number; depth: number }): Point[] {
+  const across = { x: -r.along.z, z: r.along.x }
+  const w = r.width / 2
+  const d = r.depth / 2
+  const at = (u: number, v: number): Point => ({
+    x: r.centre.x + r.along.x * u + across.x * v,
+    z: r.centre.z + r.along.z * u + across.z * v
+  })
+  return [at(-w, -d), at(w, -d), at(w, d), at(-w, d)]
+}
+
+/** One rectangle per drawn tread and riser. */
+export function flightFootprints(edges: DerivedEdges): Point[][] {
+  const out: Point[][] = []
+  for (const f of edges.flights) {
+    if (!f.drawn) continue
+    for (const t of f.treads) out.push(rectCorners(t))
+    if (f.riser !== null) out.push(rectCorners(f.riser))
+  }
+  return out
+}

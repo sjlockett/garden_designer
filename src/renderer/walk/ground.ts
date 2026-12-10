@@ -8,10 +8,10 @@ export const EYE_HEIGHT = 1.65
 /** Time constant of the eye-height easing, in seconds. */
 const EASE_TIME = 0.1
 
-type Footprint = { centre: Point; along: Point; width: number; depth: number }
+export type Footprint = { centre: Point; along: Point; width: number; depth: number }
 
 /** True when p lies in the rectangle centred on `centre`, `width` along `along` and `depth` across it. */
-function inFootprint(p: Point, f: Footprint): boolean {
+export function inFootprint(p: Point, f: Footprint): boolean {
   const dx = p.x - f.centre.x
   const dz = p.z - f.centre.z
   const u = dx * f.along.x + dz * f.along.z

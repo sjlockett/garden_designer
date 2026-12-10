@@ -96,6 +96,8 @@ export type PlotActions = {
   canUndo(): boolean
   canRedo(): boolean
   setDragging(on: boolean): void
+  /** Close the current edit group (e.g. on leaving the name field) so the next edit is a new undo step. */
+  endGroup(): void
 }
 
 export type PlotStore = PlotData & PlotActions
@@ -135,6 +137,11 @@ function changesDesign(s: PlotData, patch: Partial<PlotData>): boolean {
   return DESIGN_KEYS.some((k) => k in patch && patch[k] !== s[k] && JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
 }
 
+/** The history with its edit group closed; the same object if no group is open. */
+function endedGroup(h: History): History {
+  return h.lastGroup === null ? h : { ...h, lastGroup: null }
+}
+
 /** Undo and redo wait while a drawing, a boundary confirmation, a drag or a walk is in progress. */
 function historyBlocked(s: PlotData): boolean {
   return s.mode !== 'select' || s.pendingBoundary !== null || s.dragging || s.view === 'walk'
@@ -150,6 +157,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   /**
    * A successful design edit: record an undo step if the design changes, apply it and clear any
    * earlier refusal notice. Consecutive edits sharing a `group` key make a single step.
+   * Do not call this per frame (e.g. during a drag): the no-op check JSON-compares every changed
+   * design field. Drags should commit once on release.
    */
   const edit = (patch: Partial<PlotData>, group?: string) => {
     const s = get()
@@ -302,7 +311,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setNotice: (notice) => set({ notice }),
 
     startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, pendingBoundary: null }),
-    selectTerrace: (selectedTerraceId) => set({ selectedTerraceId }),
+    selectTerrace: (selectedTerraceId) => set({ selectedTerraceId, history: endedGroup(get().history) }),
     updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
     setTerraceOutline(id, outline) {
@@ -422,6 +431,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     canUndo: () => !historyBlocked(get()) && get().history.past.length > 0,
     canRedo: () => !historyBlocked(get()) && get().history.future.length > 0,
 
-    setDragging: (dragging) => set({ dragging })
+    setDragging: (dragging) => set({ dragging }),
+
+    endGroup: () => set({ history: endedGroup(get().history) })
   }
 })

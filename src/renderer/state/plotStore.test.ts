@@ -774,3 +774,59 @@ describe('undo history', () => {
     expect(store().existing.fall).toBeCloseTo(0.2, 9)
   })
 })
+
+describe('undo groups end between editing sessions', () => {
+  const second = [{ x: 1, z: 1 }, { x: 3, z: 1 }, { x: 3, z: 3 }, { x: 1, z: 3 }]
+  const rename = (id: string, names: string[]) => {
+    for (const name of names) store().updateTerrace(id, { name }, `terrace-name:${id}`)
+  }
+
+  it('two rename sessions separated by a blur (endGroup) are two undo steps', () => {
+    drawTerrace(patio)
+    const id = store().terraces[0].id
+    rename(id, ['D', 'De', 'Deck'])
+    store().endGroup()
+    rename(id, ['Deck ', 'Deck 2'])
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].name).toBe('Deck')
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].name).toBe('Patio')
+  })
+
+  it('two rename sessions separated by selecting another terrace and back are two undo steps', () => {
+    drawTerrace(patio)
+    drawTerrace(second)
+    const id = store().terraces[0].id
+    store().selectTerrace(id)
+    rename(id, ['D', 'Deck'])
+    store().selectTerrace(store().terraces[1].id)
+    store().selectTerrace(id)
+    rename(id, ['Deck 2'])
+    store().undo()
+    expect(store().terraces[0].name).toBe('Deck')
+    store().undo()
+    expect(store().terraces[0].name).toBe('Patio')
+    expect(store().terraces).toHaveLength(2)
+  })
+
+  it('a grouped edit that changes nothing does not keep the old group alive across a blur', () => {
+    drawTerrace(patio)
+    const id = store().terraces[0].id
+    rename(id, ['Deck'])
+    store().endGroup()
+    rename(id, ['Deck'])
+    expect(store().history.lastGroup).toBeNull()
+    rename(id, ['Deck 2'])
+    store().undo()
+    expect(store().terraces[0].name).toBe('Deck')
+  })
+
+  it('endGroup records no step and keeps redo', () => {
+    store().setGroundType('gravel')
+    store().undo()
+    const before = store().history
+    store().endGroup()
+    expect(store().history.past).toEqual(before.past)
+    expect(store().canRedo()).toBe(true)
+  })
+})

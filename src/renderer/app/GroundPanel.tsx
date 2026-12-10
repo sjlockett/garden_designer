@@ -23,7 +23,7 @@ function flightText(info: FlightInfo): string {
 }
 
 function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flights: FlightInfo[]; wallEdges: number }) {
-  const { updateTerrace, setTerraceEdgeLength, addFlight, updateFlight, removeFlight, deleteTerrace } =
+  const { updateTerrace, endGroup, setTerraceEdgeLength, addFlight, updateFlight, removeFlight, deleteTerrace } =
     usePlotStore.getState()
   const lengths = edgeLengths(terrace.outline)
 
@@ -36,6 +36,7 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
           value={terrace.name}
           data-testid="terrace-name"
           onChange={(e) => updateTerrace(terrace.id, { name: e.target.value }, `terrace-name:${terrace.id}`)}
+          onBlur={endGroup}
         />
       </label>
       <label className="field">

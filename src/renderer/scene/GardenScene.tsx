@@ -8,6 +8,9 @@ import { TerrainGround } from './TerrainGround'
 import { WallsAndSteps } from './WallsAndSteps'
 import { HouseMesh } from './HouseMesh'
 import { CameraProbe } from './CameraProbe'
+import { TestProbe } from './TestProbe'
+import { PlantsMesh } from './PlantsMesh'
+import { BenchesMesh } from './BenchesMesh'
 
 export function GardenScene() {
   const mode = usePlotStore((s) => s.mode)
@@ -33,6 +36,8 @@ export function GardenScene() {
       <TerrainGround />
       <WallsAndSteps />
       <HouseMesh />
+      <PlantsMesh />
+      <BenchesMesh />
 
       {/* 1 m grid with 5 m sections; 1 scene unit = 1 m. */}
       {view === 'top' && (
@@ -55,6 +60,7 @@ export function GardenScene() {
 
       <CameraRig />
       <CameraProbe />
+      <TestProbe />
     </Canvas>
   )
 }

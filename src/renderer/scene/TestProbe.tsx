@@ -2,25 +2,27 @@ import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Vector3 } from 'three'
 import { usePlotStore } from '../state/plotStore'
+import { ndcToClient } from './screen'
 
 const v = new Vector3()
 
 /** Exposes `window.__gardenTest` (screen projection and the store) to the end-to-end tests and the devtools console. */
 export function TestProbe() {
-  const camera = useThree((s) => s.camera)
-  const size = useThree((s) => s.size)
+  const get = useThree((s) => s.get)
   useEffect(() => {
     window.__gardenTest = {
+      /** A world point in page (client) pixels, using the current camera and the canvas's current place on the page. */
       toScreen(x, y, z) {
+        const { camera, gl } = get()
         camera.updateMatrixWorld()
         v.set(x, y, z).project(camera)
-        return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height }
+        return ndcToClient(v, gl.domElement.getBoundingClientRect())
       },
       store: usePlotStore
     }
     return () => {
       delete window.__gardenTest
     }
-  }, [camera, size])
+  }, [get])
   return null
 }

@@ -5,7 +5,14 @@ import { conflictMessage, conflicts, noWorse, type Conflict } from '../objects/p
 import { designOf, usePlotStore } from '../state/plotStore'
 import { deriveEdges } from '../terrain/edges'
 import { DRAG_THRESHOLD_PX, dragOutcome } from './objectDrag'
-import { objectsInteractive, rayFromPointer, startPointerSession, type ObjectOverride, type ObjectPointerDown } from './objectInteraction'
+import {
+  objectsInteractive,
+  rayFromPointer,
+  startPointerSession,
+  type Controls,
+  type ObjectOverride,
+  type ObjectPointerDown
+} from './objectInteraction'
 import { pickSurface } from './pickSurface'
 
 /**
@@ -16,16 +23,14 @@ import { pickSurface } from './pickSurface'
 export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; override: ObjectOverride | null } {
   const gl = useThree((s) => s.gl)
   const get = useThree((s) => s.get)
-  const controls = useThree((s) => s.controls) as { enabled: boolean } | null
   const [override, setOverride] = useState<ObjectOverride | null>(null)
   const cancelRef = useRef<(() => void) | null>(null)
 
-  // Never leave a drag running (camera locked, undo refused) when the scene goes away or select mode ends.
+  // Never leave a drag running (camera locked, undo refused) when the scene goes away, select mode ends or the
+  // view changes (a new view brings new camera controls).
   const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
-  useEffect(() => {
-    if (!interactive) cancelRef.current?.()
-  }, [interactive])
-  useEffect(() => () => cancelRef.current?.(), [])
+  const view = usePlotStore((s) => s.view)
+  useEffect(() => () => cancelRef.current?.(), [interactive, view])
 
   const onObjectPointerDown = useCallback<ObjectPointerDown>(
     (id, e) => {
@@ -49,7 +54,8 @@ export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; overr
       let valid = true
       let shown = false
 
-      cancelRef.current = startPointerSession(gl.domElement, controls, e, {
+      // Null when the session ended at once (no capture), so the ref never holds a dead session.
+      cancelRef.current = startPointerSession(gl.domElement, () => get().controls as Controls, e, {
         move(ev, movedPx) {
           if (movedPx < DRAG_THRESHOLD_PX) return
           ground = pickSurface(scene, rayFromPointer(gl.domElement, get().camera, ev), ground)
@@ -74,7 +80,7 @@ export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; overr
         }
       })
     },
-    [gl, get, controls]
+    [gl, get]
   )
 
   return { onObjectPointerDown, override }

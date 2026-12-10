@@ -9,12 +9,11 @@ import type { ObjectKind } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import { deriveEdges } from '../terrain/edges'
 import { benchPartTransforms, plantInstanceTransform, type BoxPart } from './objectInstances'
+import { DRAG_THRESHOLD_PX } from './objectDrag'
 import { CROWN_COLOUR, INVALID_COLOUR, noRaycast, STEM_COLOUR, WOOD_COLOUR } from './objectInteraction'
 import { pickSurface } from './pickSurface'
 import { useDesign } from './useDesign'
 
-/** Pointer travel (px) above which a press is a camera drag, not a click. */
-const DRAG_THRESHOLD = 4
 const PREVIEW_OPACITY = 0.5
 
 /** Place mode: a see-through preview of the object to place under the pointer; click to place it there. */
@@ -34,10 +33,14 @@ export function PlaceTool() {
       <mesh
         rotation-x={-Math.PI / 2}
         position-y={0.02}
-        onPointerMove={(e) => setCursor(snapPoint(pick(e), snapStep))}
+        onPointerMove={(e) => {
+          // Only re-render (and re-check the preview) when the snapped spot changes.
+          const next = snapPoint(pick(e), snapStep)
+          setCursor((prev) => (prev !== null && prev.x === next.x && prev.z === next.z ? prev : next))
+        }}
         onPointerOut={() => setCursor(null)}
         onClick={(e) => {
-          if (e.delta > DRAG_THRESHOLD) return
+          if (e.delta > DRAG_THRESHOLD_PX) return
           e.stopPropagation()
           usePlotStore.getState().placeObject(pick(e))
         }}

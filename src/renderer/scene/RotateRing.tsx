@@ -9,7 +9,7 @@ import type { Bench } from '../objects/types'
 import { designOf, usePlotStore } from '../state/plotStore'
 import { deriveEdges } from '../terrain/edges'
 import { DRAG_THRESHOLD_PX, ringRotation } from './objectDrag'
-import { rayFromPointer, startPointerSession, type ObjectOverride } from './objectInteraction'
+import { rayFromPointer, startPointerSession, type Controls, type ObjectOverride } from './objectInteraction'
 import { useDesign } from './useDesign'
 
 const RING_COLOUR = '#f28c28'
@@ -52,7 +52,6 @@ function Ring({ bench, override, onPreview }: {
   const gl = useThree((s) => s.gl)
   const get = useThree((s) => s.get)
   const size = useThree((s) => s.size)
-  const controls = useThree((s) => s.controls) as { enabled: boolean } | null
   const ringRef = useRef<Mesh>(null)
   const knobRef = useRef<Mesh>(null)
   const [width, setWidth] = useState(MIN_WIDTH)
@@ -68,8 +67,10 @@ function Ring({ bench, override, onPreview }: {
   const geometry = useMemo(() => ringGeometry(radius, width), [radius, width])
   useEffect(() => () => geometry.dispose(), [geometry])
 
-  // End any rotate in progress if the ring goes away (selection change, mode change, unmount).
-  useEffect(() => () => cancelRef.current?.(), [])
+  // End any rotate in progress if the ring goes away (selection change, mode change, unmount) or the view changes
+  // (a new view brings new camera controls).
+  const view = usePlotStore((s) => s.view)
+  useEffect(() => () => cancelRef.current?.(), [view])
 
   // Keep the band and knob a usable size at any zoom, like the terrace handles. The band is rebuilt only when
   // its width changes by more than 10%.
@@ -101,7 +102,8 @@ function Ring({ bench, override, onPreview }: {
     let current = bench.rotation
     let shown = false
 
-    cancelRef.current = startPointerSession(gl.domElement, controls, e, {
+    // Null when the session ended at once (no capture), so the ref never holds a dead session.
+    cancelRef.current = startPointerSession(gl.domElement, () => get().controls as Controls, e, {
       move(ev, movedPx) {
         if (movedPx < DRAG_THRESHOLD_PX) return
         const p = onPlane(rayFromPointer(gl.domElement, get().camera, ev))

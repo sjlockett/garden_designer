@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { rectangle } from '../plot/geometry'
+import { polygonsOverlap, rectangle } from '../plot/geometry'
 import { deriveEdges } from '../terrain/edges'
 import { FLIGHT, fixtureDesign, patio } from '../walk/fixtures'
-import { newBench } from './bench'
+import { benchCorners, newBench } from './bench'
 import { newPlant } from './plant'
 import { conflictMessage, conflicts, duplicateSpot, noWorse, objectsInTheWay, objectsOutside } from './placement'
 import type { Bench, GardenObject, Plant } from './types'
@@ -53,8 +53,8 @@ describe('conflicts', () => {
     const p = plantAt(0.2, 2, 'p1')
     const d = withObjects([], [b, p])
     const e = deriveEdges(d)
-    expect(conflicts(d, e, b)).toEqual(['plant'])
-    expect(conflicts(d, e, p)).toEqual(['bench'])
+    expect(conflicts(d, e, b, 'b1')).toEqual(['plant'])
+    expect(conflicts(d, e, p, 'p1')).toEqual(['bench'])
     // the same for a candidate that is not yet in the design
     expect(conflicts(withObjects([], [p]), e, b)).toEqual(['plant'])
     expect(conflicts(withObjects([], [b]), e, p)).toEqual(['bench'])
@@ -121,10 +121,43 @@ describe('duplicateSpot', () => {
   })
 
   it('returns null when nothing within 5 m is free', () => {
-    const d = withObjects([patio()], [])
-    // a plot entirely covered by walls is awkward; use a bench that is too big to fit anywhere instead
+    const d = withObjects([], [])
     const huge: Bench = { ...benchAt(0, 0), length: 30 }
     expect(duplicateSpot(d, deriveEdges(d), huge, 0.5)).toBeNull()
+  })
+
+  it('a bench copy does not overlap the original', () => {
+    const b = benchAt(0, 2, 'b1')
+    const d = withObjects([], [b])
+    const spot = duplicateSpot(d, deriveEdges(d), b, 0.1)
+    expect(spot).not.toBeNull()
+    expect(polygonsOverlap(benchCorners({ ...b, position: spot! }), benchCorners(b))).toBe(false)
+  })
+
+  it('takes the nearest free candidate by straight-line distance when (d, d) is blocked', () => {
+    const p = plantAt(0, 2, 'p1')
+    const blocker = benchAt(0.5, 2.5, 'b2') // covers (0.5, 2.5) and (0, 2.5) but not (-0.5, 2) or (0.5, 2)
+    const d = withObjects([], [p, blocker])
+    // nearest ring (distance d) is tried in grid order: (-1,0) first
+    expect(duplicateSpot(d, deriveEdges(d), p, 0.1)).toEqual({ x: -0.5, z: 2 })
+  })
+})
+
+describe('edge cases', () => {
+  it('a bench flush against the boundary is valid', () => {
+    const d = fixtureDesign([])
+    expect(conflicts(d, deriveEdges(d), benchAt(4.25, 0))).toEqual([])
+  })
+
+  it('a plant exactly on the boundary is outside-plot', () => {
+    const d = fixtureDesign([])
+    expect(conflicts(d, deriveEdges(d), plantAt(5, 0))).toEqual(['outside-plot'])
+  })
+
+  it('a bench touching a wall front line along an edge is not a wall conflict (polygonsOverlap ignores touching)', () => {
+    const d = fixtureDesign([patio()])
+    // wall front line is z = -1; bench footprint spans z -1 .. -0.4... on the lawn side
+    expect(conflicts(d, deriveEdges(d), benchAt(2, -0.7))).toEqual([])
   })
 })
 

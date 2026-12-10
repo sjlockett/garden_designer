@@ -15,7 +15,7 @@ const touches = (p: Point, poly: Point[]): boolean => pointInPolygon(p, poly) !=
 /** What stops `o` standing where it is; empty means it can stay. `ignoreId` skips the object being moved. */
 export function conflicts(design: Design, edges: DerivedEdges, o: GardenObject, ignoreId?: string): Conflict[] {
   const found = new Set<Conflict>()
-  const others = design.objects.filter((x) => x.id !== o.id && x.id !== ignoreId)
+  const others = design.objects.filter((x) => x.id !== ignoreId)
   const walls = wallFootprints(design, edges)
 
   if (o.kind === 'plant') {
@@ -70,7 +70,7 @@ export function conflictMessage(c: Conflict): string {
   }
 }
 
-/** The nearest conflict-free spot for a copy of `o`: first (+d, +d), then rings outwards up to 5 m. */
+/** The nearest conflict-free spot for a copy of `o`: first (+d, +d), then grid spots by distance, within 5 m. */
 export function duplicateSpot(design: Design, edges: DerivedEdges, o: GardenObject, snapStep: number): Point | null {
   const d = Math.max(snapStep, MIN_OFFSET)
   const free = (i: number, j: number): Point | null => {
@@ -79,16 +79,18 @@ export function duplicateSpot(design: Design, edges: DerivedEdges, o: GardenObje
   }
   const first = free(1, 1)
   if (first !== null) return first
-  for (let r = 1; r * d <= SEARCH_RADIUS + 1e-9; r++) {
-    const ring: [number, number][] = []
-    for (let i = -r; i <= r; i++) {
-      for (let j = -r; j <= r; j++) if (Math.max(Math.abs(i), Math.abs(j)) === r) ring.push([i, j])
+  const n = Math.floor(SEARCH_RADIUS / d + 1e-9)
+  const grid: [number, number][] = []
+  for (let i = -n; i <= n; i++) {
+    for (let j = -n; j <= n; j++) {
+      if ((i === 0 && j === 0) || (i === 1 && j === 1)) continue
+      if (Math.hypot(i, j) * d <= SEARCH_RADIUS + 1e-9) grid.push([i, j])
     }
-    ring.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
-    for (const [i, j] of ring) {
-      const p = free(i, j)
-      if (p !== null) return p
-    }
+  }
+  grid.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
+  for (const [i, j] of grid) {
+    const p = free(i, j)
+    if (p !== null) return p
   }
   return null
 }

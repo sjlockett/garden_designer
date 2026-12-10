@@ -8,7 +8,7 @@ import { deriveEdges } from '../terrain/edges'
 import { EYE_HEIGHT, easeHeight, walkGroundAt } from '../walk/ground'
 import { MAX_DT, walkDelta } from '../walk/input'
 import { moveWalker } from '../walk/move'
-import { walkObstacles } from '../walk/obstacles'
+import { obstacleGrid, walkObstacles } from '../walk/obstacles'
 import { walkStart } from '../walk/start'
 import { useHeldKeys } from '../walk/useHeldKeys'
 import { useDesign } from './useDesign'
@@ -24,7 +24,7 @@ const look = new Vector3()
 export function WalkRig() {
   const design = useDesign()
   const edges = useMemo(() => deriveEdges(design), [design])
-  const obstacles = useMemo(() => walkObstacles(design, edges), [design, edges])
+  const obstacles = useMemo(() => obstacleGrid(walkObstacles(design, edges)), [design, edges])
   // Where you start is fixed for this walk; the design can't change while walking.
   const start = useMemo(() => walkStart(design, obstacles), [])
 

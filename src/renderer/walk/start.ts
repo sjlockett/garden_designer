@@ -1,26 +1,42 @@
 import { houseWall } from '../house/house'
+import { benchCorners } from '../objects/bench'
+import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { bounds, pointInPolygon, type Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
-import { overlaps, type Segment } from './obstacles'
+import { overlaps, type ObstacleGrid } from './obstacles'
 
 const FIRST_TRY = 0.5
 const LAST_TRY = 3
 const TRY_STEP = 0.1
 const GRID = 0.25
 
+/** Obstacle segments are outlines, so a body wholly inside a bench or a wide plant touches none: test those directly. */
+function insideObject(design: Design, p: Point): boolean {
+  return design.objects.some((o) =>
+    o.kind === 'bench'
+      ? pointInPolygon(p, benchCorners(o)) !== 'outside'
+      : plantBlocks(o) &&
+        Math.hypot(p.x - o.position.x, p.z - o.position.z) < plantCrownRadius(o) * PLANT_BLOCK_FRACTION
+  )
+}
+
 /**
  * Where walk mode starts: just outside the back door, facing straight into the garden. If a wall
  * crowds that spot, try further out along the same line; failing that, the free spot nearest the door.
  */
-export function walkStart(design: Design, obstacles: Segment[]): { position: Point; facing: Point } {
+export function walkStart(design: Design, obstacles: ObstacleGrid): { position: Point; facing: Point } {
   const { boundary, house } = design
   const { left, along, outward } = houseWall(boundary, house)
   const facing = { x: -outward.x + 0, z: -outward.z + 0 }
   const door = house.openings.find((o) => o.kind === 'door')
   const d = door === undefined ? house.width / 2 : door.offset + door.width / 2
   const doorAt = { x: left.x + along.x * d, z: left.z + along.z * d }
-  const out = (by: number): Point => ({ x: doorAt.x + facing.x * by, z: doorAt.z + facing.z * by })
-  const free = (p: Point): boolean => pointInPolygon(p, boundary) === 'inside' && !overlaps(p, obstacles)
+  const out = (by: number): Point => ({
+    x: doorAt.x + facing.x * by,
+    z: doorAt.z + facing.z * by
+  })
+  const free = (p: Point): boolean =>
+    pointInPolygon(p, boundary) === 'inside' && !overlaps(p, obstacles) && !insideObject(design, p)
 
   const tries = Math.round((LAST_TRY - FIRST_TRY) / TRY_STEP)
   for (let k = 0; k <= tries; k++) {

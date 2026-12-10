@@ -1105,6 +1105,49 @@ describe('objects', () => {
     expect(store().selectedObjectId).toBeNull()
   })
 
+  it('startPlacing is refused while a boundary change awaits confirmation', () => {
+    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'] } })
+    store().startPlacing('plant')
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+  })
+
+  it('enterWalk while placing stops placing and walks', () => {
+    store().startPlacing('plant')
+    expect(store().enterWalk()).toBe(true)
+    expect(store().view).toBe('walk')
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+  })
+
+  it('selectObject with an unknown id clears the selection', () => {
+    place('plant', { x: 1, z: 1 })
+    store().selectObject(obj().id)
+    expect(store().selectedObjectId).toBe(obj().id)
+    store().selectObject('nope')
+    expect(store().selectedObjectId).toBeNull()
+  })
+
+  it('duplicating while placing returns to select mode with the copy selected', () => {
+    place('plant', { x: 1, z: 1 })
+    store().startPlacing('bench')
+    expect(store().duplicateObject(obj().id)).toBe(true)
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+    expect(store().selectedObjectId).toBe(obj(1).id)
+  })
+
+  it('renameObject groups typing into one undo step', () => {
+    place('plant', { x: 1, z: 1 })
+    const steps = store().history.past.length
+    store().renameObject(obj().id, 'R')
+    store().renameObject(obj().id, 'Rose')
+    expect(obj().name).toBe('Rose')
+    expect(store().history.past).toHaveLength(steps + 1)
+    store().undo()
+    expect(obj().name).toBe('Plant 1')
+  })
+
   describe('object edits are undoable', () => {
     const cases: [string, () => void][] = [
       ['placeObject', () => place('plant', { x: 2, z: 2 })],

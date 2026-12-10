@@ -65,7 +65,7 @@ export type PlotActions = {
   /** Close the outline from the current points. Returns false if they are not a valid shape. */
   finishDrawing(): boolean
   toggleView(): void
-  /** Start walking. Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
+  /** Start walking (stopping placing). Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
   enterWalk(): boolean
   leaveWalk(): void
   saveOrbitPose(pose: OrbitPose): void
@@ -96,7 +96,7 @@ export type PlotActions = {
   updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
   removeOpening(id: string): boolean
 
-  /** Enter place mode for `kind`. Refused while drawing or walking; clears both selections. */
+  /** Enter place mode for `kind`. Refused while drawing, walking or confirming a boundary; clears both selections. */
   startPlacing(kind: ObjectKind): void
   stopPlacing(): void
   /** Add an object of the place kind at the snapped point. Refused (false, with a notice) on a conflict; stays in place mode. */
@@ -114,6 +114,8 @@ export type PlotActions = {
   /** Copy the object to the nearest free spot and select the copy; false with a notice if there is none. */
   duplicateObject(id: string): boolean
   deleteObject(id: string): void
+  /** Rename an object; consecutive renames of the same object make one undo step. */
+  renameObject(id: string, name: string): void
 
   /** Step back one design change. Refused (false) while drawing, confirming a boundary, dragging or walking. */
   undo(): boolean
@@ -370,8 +372,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     enterWalk() {
       const { mode, pendingBoundary, view } = get()
-      if (mode !== 'select' || pendingBoundary !== null || view === 'walk') return false
-      set({ walkReturnView: view, view: 'walk' })
+      if ((mode !== 'select' && mode !== 'place') || pendingBoundary !== null || view === 'walk') return false
+      set({ ...idle, walkReturnView: view, view: 'walk' })
       return true
     },
 
@@ -519,8 +521,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     },
 
     startPlacing(kind) {
-      const { mode, view } = get()
-      if (mode === 'draw-plot' || mode === 'draw-terrace' || view === 'walk') return
+      const { mode, view, pendingBoundary } = get()
+      if (mode === 'draw-plot' || mode === 'draw-terrace' || view === 'walk' || pendingBoundary !== null) return
       set({
         mode: 'place',
         placeKind: kind,
@@ -550,8 +552,12 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return true
     },
 
-    selectObject: (selectedObjectId) =>
-      set({ selectedObjectId, selectedTerraceId: null, history: endedGroup(get().history) }),
+    selectObject: (id) =>
+      set({
+        selectedObjectId: id !== null && get().objects.some((o) => o.id === id) ? id : null,
+        selectedTerraceId: null,
+        history: endedGroup(get().history)
+      }),
 
     moveObject(id, p, opts) {
       const position = opts?.snap === false ? { ...p } : snapPoint(p, get().snapStep)
@@ -593,8 +599,14 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       }
       const fresh = makeObject(o.kind, spot)
       const copy: GardenObject = { ...o, id: fresh.id, name: fresh.name, position: spot }
-      edit({ objects: [...s.objects, copy], selectedObjectId: copy.id, selectedTerraceId: null })
+      edit({ objects: [...s.objects, copy], selectedObjectId: copy.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
       return true
+    },
+
+    renameObject(id, name) {
+      const { objects } = get()
+      if (!objects.some((o) => o.id === id)) return
+      edit({ objects: objects.map((o) => (o.id === id ? { ...o, name } : o)) }, `rename-object:${id}`)
     },
 
     deleteObject(id) {

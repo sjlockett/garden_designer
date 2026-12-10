@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { usePlotStore } from '../state/plotStore'
 import { isTypingTarget } from './keys'
+import { handleShortcut } from './shortcuts'
 
 const SNAP_OPTIONS = [
   { label: 'Off', value: 0 },
@@ -13,10 +14,16 @@ export function Toolbar({ version }: { version: string }) {
   const mode = usePlotStore((s) => s.mode)
   const view = usePlotStore((s) => s.view)
   const snapStep = usePlotStore((s) => s.snapStep)
-  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep, enterWalk } = usePlotStore.getState()
+  const canUndo = usePlotStore((s) => s.canUndo())
+  const canRedo = usePlotStore((s) => s.canRedo())
+  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep, enterWalk, undo, redo } = usePlotStore.getState()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (handleShortcut(e, usePlotStore.getState())) {
+        e.preventDefault()
+        return
+      }
       if (isTypingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return
       if (e.code === 'KeyW' && !e.repeat) {
         if (usePlotStore.getState().enterWalk()) e.preventDefault()
@@ -67,10 +74,16 @@ export function Toolbar({ version }: { version: string }) {
           type="button"
           data-testid="walk"
           title="Walk around (W)"
-          disabled={mode !== 'select'}
+          disabled={mode !== 'select' && mode !== 'place'}
           onClick={() => enterWalk()}
         >
           Walk
+        </button>
+        <button type="button" data-testid="undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => undo()}>
+          Undo
+        </button>
+        <button type="button" data-testid="redo" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={() => redo()}>
+          Redo
         </button>
         <label className="field-inline">
           Snap

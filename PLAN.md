@@ -41,7 +41,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
   - Retaining walls and steps appear where the height changes sharply.
 
   The ground mesh is rebuilt from the layers and clipped to the plot boundary. A 10 cm height grid becomes a cache, added when non-planar layers arrive (M6). Heights are measured from the back door threshold (0 cm).
-- **Performance target (proposed):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
+- **Performance target (agreed 2026-12-09):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
 
 ---
 
@@ -57,6 +57,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 - Output: visual design only (no exports, shopping lists or costs)
 - Ponds: **added to the MVP**
 - Terrain: **layers** (existing ground, terraces, later ponds) with derived heights, walls and steps, as described in section 3
+- Performance target (agreed 2026-12-09): about 2,000 plants and 300 other objects at 60 fps
 
 ### MVP (first usable version)
 1. **Plot setup:** draw an irregular polygon boundary with exact edge lengths (or start from a width × length rectangle). Ground type (lawn by default).
@@ -157,7 +158,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - End-to-end tests: `e2e/terrain.spec.ts`.
   - Design: `docs/superpowers/specs/2026-12-07-terrain-house-design.md`. Plan: `docs/superpowers/plans/2026-12-07-m2-terrain-house.md`.
   - **Must handle in later milestones:**
-    - M8 load: object ids (`t1`, `f1`, `w3`…) come from counters that are never seeded, so loading a saved design must seed them past the highest id in the file.
+    - M8 load: object ids (`t1`, `f1`, `w3`, and from M4 `p1`, `b1`…) come from counters that are never seeded, so loading a saved design must seed them past the highest id in the file.
     - Any future "add/remove corner" tool must remap the `edgeIndex` of a terrace's flights of steps.
   - Deferred polish from review:
     - Terrace corner handles are only available in select mode.
@@ -195,4 +196,3 @@ Decisions so far are recorded in section 4. To confirm before the milestone that
   - Option 1: buy a code-signing certificate, or use Azure Trusted Signing (a monthly fee), and sign the installer.
   - Option 2: switch Smart App Control off. It cannot be switched back on without reinstalling Windows.
   - Option 3: keep running the app through `npm run dev` / `npm run preview` on this PC.
-- **Performance target** (before M4): is about 2,000 plants and 300 objects at 60 fps the right scale for your garden?

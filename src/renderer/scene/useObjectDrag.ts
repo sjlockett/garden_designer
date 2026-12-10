@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useThree } from '@react-three/fiber'
+import { snapPoint, type Point } from '../plot/geometry'
+import { conflictMessage, conflicts, noWorse, type Conflict } from '../objects/placement'
+import { designOf, usePlotStore } from '../state/plotStore'
+import { deriveEdges } from '../terrain/edges'
+import { DRAG_THRESHOLD_PX, dragOutcome } from './objectDrag'
+import { objectsInteractive, rayFromPointer, startPointerSession, type ObjectOverride, type ObjectPointerDown } from './objectInteraction'
+import { pickSurface } from './pickSurface'
+
+/**
+ * Press-and-drag on a plant or bench (select mode). The press selects; moving 4 px or more previews the object
+ * at the snapped ground point under the pointer (returned as `override` for the meshes to draw); release moves it
+ * (one undo step) or, if the spot is taken, puts it back and says why. Escape, a lost pointer or unmount cancels.
+ */
+export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; override: ObjectOverride | null } {
+  const gl = useThree((s) => s.gl)
+  const get = useThree((s) => s.get)
+  const controls = useThree((s) => s.controls) as { enabled: boolean } | null
+  const [override, setOverride] = useState<ObjectOverride | null>(null)
+  const cancelRef = useRef<(() => void) | null>(null)
+
+  // Never leave a drag running (camera locked, undo refused) when the scene goes away or select mode ends.
+  const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
+  useEffect(() => {
+    if (!interactive) cancelRef.current?.()
+  }, [interactive])
+  useEffect(() => () => cancelRef.current?.(), [])
+
+  const onObjectPointerDown = useCallback<ObjectPointerDown>(
+    (id, e) => {
+      const s = usePlotStore.getState()
+      if (!objectsInteractive(s.mode, s.view) || e.button !== 0 || cancelRef.current !== null) return
+      const o = s.objects.find((x) => x.id === id)
+      if (!o) return
+      e.stopPropagation()
+      s.selectObject(id)
+
+      const design = designOf(s)
+      const edges = deriveEdges(design)
+      const before = conflicts(design, edges, o, id)
+      const scene = get().scene
+      // Keep the grab offset, so the object doesn't jump its centre to the pointer.
+      const grab = pickSurface(scene, e.ray, { x: e.point.x, z: e.point.z })
+      const offset = { x: o.position.x - grab.x, z: o.position.z - grab.z }
+      let ground: Point = grab
+      let current: Point = o.position
+      let found: Conflict[] = []
+      let valid = true
+      let shown = false
+
+      cancelRef.current = startPointerSession(gl.domElement, controls, e, {
+        move(ev, movedPx) {
+          if (movedPx < DRAG_THRESHOLD_PX) return
+          ground = pickSurface(scene, rayFromPointer(gl.domElement, get().camera, ev), ground)
+          const next = snapPoint({ x: ground.x + offset.x, z: ground.z + offset.z }, usePlotStore.getState().snapStep)
+          // Only re-check and redraw when the snapped spot changes.
+          if (shown && next.x === current.x && next.z === current.z) return
+          current = next
+          const after = conflicts(design, edges, { ...o, position: current }, id)
+          found = after.filter((c) => !before.includes(c))
+          valid = noWorse(before, after)
+          shown = true
+          setOverride({ id, position: current, valid })
+        },
+        end(how, movedPx) {
+          cancelRef.current = null
+          if (how === 'up') {
+            const outcome = dragOutcome(o.position, current, valid, movedPx)
+            if (outcome === 'commit') usePlotStore.getState().moveObject(id, current, { snap: false })
+            else if (outcome === 'revert' && found.length > 0) usePlotStore.getState().setNotice(conflictMessage(found[0]))
+          }
+          setOverride(null)
+        }
+      })
+    },
+    [gl, get, controls]
+  )
+
+  return { onObjectPointerDown, override }
+}

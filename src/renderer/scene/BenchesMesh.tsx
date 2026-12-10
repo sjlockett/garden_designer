@@ -6,11 +6,20 @@ import { benchLayout } from '../objects/ground'
 import { objectsInTheWay } from '../objects/placement'
 import type { Bench } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
-import { clickObject, FLAGGED_COLOUR, SELECTED_COLOUR, type ObjectPointerDown } from './PlantsMesh'
+import {
+  clickObject,
+  FLAGGED_COLOUR,
+  INVALID_COLOUR,
+  noRaycast,
+  objectsInteractive,
+  SELECTED_COLOUR,
+  WOOD_COLOUR,
+  type ObjectOverride,
+  type ObjectPointerDown
+} from './objectInteraction'
 import { BENCH_SLAT_COUNT, benchPartTransforms, growCapacity, type BoxPart } from './objectInstances'
 import { useDesign } from './useDesign'
 
-const WOOD = '#a77b4f'
 const scratch = new Object3D()
 const colour = new Color()
 
@@ -22,11 +31,20 @@ function partsOf(t: ReturnType<typeof benchPartTransforms>, kind: PartKind): Box
 }
 
 type Layout = { bench: Bench; parts: ReturnType<typeof benchPartTransforms> }
+type Tint = 'none' | 'selected' | 'flagged' | 'invalid'
 
-function BenchParts({ kind, layouts, tints, onObjectPointerDown }: {
+const TINT_COLOURS: Record<Tint, string> = {
+  none: WOOD_COLOUR,
+  selected: SELECTED_COLOUR,
+  flagged: FLAGGED_COLOUR,
+  invalid: INVALID_COLOUR
+}
+
+function BenchParts({ kind, layouts, tints, interactive, onObjectPointerDown }: {
   kind: PartKind
   layouts: Layout[]
-  tints: ('none' | 'selected' | 'flagged')[]
+  tints: Tint[]
+  interactive: boolean
   onObjectPointerDown?: ObjectPointerDown
 }) {
   const per = PER_BENCH[kind]
@@ -49,8 +67,7 @@ function BenchParts({ kind, layouts, tints, onObjectPointerDown }: {
         scratch.scale.set(p.scale.x, p.scale.y, p.scale.z)
         scratch.updateMatrix()
         mesh.setMatrixAt(i, scratch.matrix)
-        const tint = tints[b]
-        mesh.setColorAt(i, colour.set(tint === 'selected' ? SELECTED_COLOUR : tint === 'flagged' ? FLAGGED_COLOUR : WOOD))
+        mesh.setColorAt(i, colour.set(TINT_COLOURS[tints[b]]))
       })
     })
     mesh.count = layouts.length * per
@@ -69,6 +86,8 @@ function BenchParts({ kind, layouts, tints, onObjectPointerDown }: {
       castShadow
       receiveShadow
       frustumCulled={false}
+      // Outside select mode (e.g. placing) benches let clicks through to the ground and tools behind them.
+      raycast={interactive ? InstancedMesh.prototype.raycast : noRaycast}
       onPointerDown={(e: ThreeEvent<PointerEvent>) => {
         const b = benchAt(e)
         if (b !== undefined && onObjectPointerDown !== undefined) onObjectPointerDown(b.id, e)
@@ -81,33 +100,50 @@ function BenchParts({ kind, layouts, tints, onObjectPointerDown }: {
   )
 }
 
-export function BenchesMesh({ onObjectPointerDown }: { onObjectPointerDown?: ObjectPointerDown }) {
+export function BenchesMesh({ onObjectPointerDown, override = null }: {
+  onObjectPointerDown?: ObjectPointerDown
+  /** Draw this bench at a drag or rotate preview instead (red while it is invalid). */
+  override?: ObjectOverride | null
+}) {
   const design = useDesign()
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
+  const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
   const edges = useMemo(() => deriveEdges(design), [design])
   const flagged = useMemo(() => new Set(objectsInTheWay(design, edges)), [design, edges])
+  const layoutOf = (bench: Bench): Layout => {
+    const { seatY, legs } = benchLayout(design, edges, bench)
+    return { bench, parts: benchPartTransforms(bench, seatY, legs) }
+  }
+  const designLayouts = useMemo<Layout[]>(
+    () => design.objects.filter((o): o is Bench => o.kind === 'bench').map(layoutOf),
+    [design, edges]
+  )
+  // Only the previewed bench is laid out again while dragging or rotating.
   const layouts = useMemo<Layout[]>(
     () =>
-      design.objects
-        .filter((o): o is Bench => o.kind === 'bench')
-        .map((bench) => {
-          const { seatY, legs } = benchLayout(design, edges, bench)
-          return { bench, parts: benchPartTransforms(bench, seatY, legs) }
-        }),
-    [design, edges]
+      override === null
+        ? designLayouts
+        : designLayouts.map((l) =>
+            l.bench.id === override.id
+              ? layoutOf({ ...l.bench, position: override.position, rotation: override.rotation ?? l.bench.rotation })
+              : l
+          ),
+    [designLayouts, override]
   )
   const tints = useMemo(
     () =>
-      layouts.map(({ bench }) =>
-        bench.id === selectedId && view !== 'walk' ? ('selected' as const) : flagged.has(bench.id) ? ('flagged' as const) : ('none' as const)
-      ),
-    [layouts, selectedId, view, flagged]
+      layouts.map(({ bench }): Tint => {
+        if (override !== null && override.id === bench.id) return override.valid ? 'selected' : 'invalid'
+        if (bench.id === selectedId && view !== 'walk') return 'selected'
+        return flagged.has(bench.id) ? 'flagged' : 'none'
+      }),
+    [layouts, selectedId, view, flagged, override]
   )
   return (
     <group>
       {(['slats', 'back', 'legs'] as const).map((k) => (
-        <BenchParts key={k} kind={k} layouts={layouts} tints={tints} onObjectPointerDown={onObjectPointerDown} />
+        <BenchParts key={k} kind={k} layouts={layouts} tints={tints} interactive={interactive} onObjectPointerDown={onObjectPointerDown} />
       ))}
     </group>
   )

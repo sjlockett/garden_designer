@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Grid } from '@react-three/drei'
 import { usePlotStore } from '../state/plotStore'
@@ -11,6 +12,27 @@ import { CameraProbe } from './CameraProbe'
 import { TestProbe } from './TestProbe'
 import { PlantsMesh } from './PlantsMesh'
 import { BenchesMesh } from './BenchesMesh'
+import { PlaceTool } from './PlaceTool'
+import { RotateRing } from './RotateRing'
+import { useObjectDrag } from './useObjectDrag'
+import type { ObjectOverride } from './objectInteraction'
+
+/** Plants and benches, with press-and-drag to move them, the rotate ring on a selected bench, and the place tool. */
+function Objects() {
+  const mode = usePlotStore((s) => s.mode)
+  const view = usePlotStore((s) => s.view)
+  const { onObjectPointerDown, override: dragOverride } = useObjectDrag()
+  const [ringOverride, setRingOverride] = useState<ObjectOverride | null>(null)
+  const override = dragOverride ?? ringOverride
+  return (
+    <>
+      <PlantsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
+      <BenchesMesh onObjectPointerDown={onObjectPointerDown} override={override} />
+      {mode === 'select' && view !== 'walk' && <RotateRing override={override} onPreview={setRingOverride} />}
+      {mode === 'place' && view !== 'walk' && <PlaceTool />}
+    </>
+  )
+}
 
 export function GardenScene() {
   const mode = usePlotStore((s) => s.mode)
@@ -36,8 +58,7 @@ export function GardenScene() {
       <TerrainGround />
       <WallsAndSteps />
       <HouseMesh />
-      <PlantsMesh />
-      <BenchesMesh />
+      <Objects />
 
       {/* 1 m grid with 5 m sections; 1 scene unit = 1 m. */}
       {view === 'top' && (

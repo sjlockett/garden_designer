@@ -6,31 +6,33 @@ import { plantBaseHeight } from '../objects/ground'
 import { objectsInTheWay } from '../objects/placement'
 import type { Plant } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
+import {
+  clickObject,
+  CROWN_COLOUR,
+  FLAGGED_COLOUR,
+  INVALID_COLOUR,
+  noRaycast,
+  objectsInteractive,
+  SELECTED_COLOUR,
+  STEM_COLOUR,
+  type ObjectOverride,
+  type ObjectPointerDown
+} from './objectInteraction'
 import { growCapacity, lightnessVariation, plantInstanceTransform } from './objectInstances'
 import { useDesign } from './useDesign'
-
-export const CROWN_COLOUR = '#5a9a45'
-export const STEM_COLOUR = '#6b4f33'
-export const SELECTED_COLOUR = '#ffd54a'
-export const FLAGGED_COLOUR = '#e0603a'
-
-export type ObjectPointerDown = (id: string, e: ThreeEvent<PointerEvent>) => void
-
-/** A click (not a drag) on an object in select mode stops here and selects it, instead of reaching the ground. */
-export function clickObject(id: string, e: ThreeEvent<MouseEvent>): void {
-  const s = usePlotStore.getState()
-  if (e.delta > 4 || s.mode !== 'select' || s.view === 'walk') return
-  e.stopPropagation()
-  s.selectObject(id)
-}
 
 const scratch = new Object3D()
 const colour = new Color()
 
-export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: ObjectPointerDown }) {
+export function PlantsMesh({ onObjectPointerDown, override = null }: {
+  onObjectPointerDown?: ObjectPointerDown
+  /** Draw this plant at a drag preview position instead (red while the spot is invalid). */
+  override?: ObjectOverride | null
+}) {
   const design = useDesign()
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
+  const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
   const edges = useMemo(() => deriveEdges(design), [design])
   const plants = useMemo(() => design.objects.filter((o): o is Plant => o.kind === 'plant'), [design])
   const flagged = useMemo(() => new Set(objectsInTheWay(design, edges)), [design, edges])
@@ -60,7 +62,9 @@ export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: Obje
     const crownMesh = crownRef.current
     const stemMesh = stemRef.current
     if (crownMesh === null || stemMesh === null) return
-    plants.forEach((p, i) => {
+    plants.forEach((original, i) => {
+      const moved = override !== null && override.id === original.id
+      const p = moved ? { ...original, position: override.position } : original
       const { crown, stem } = plantInstanceTransform(p, plantBaseHeight(design, edges, p))
       scratch.rotation.set(0, 0, 0)
       scratch.position.set(crown.position.x, crown.position.y, crown.position.z)
@@ -72,11 +76,12 @@ export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: Obje
       scratch.updateMatrix()
       stemMesh.setMatrixAt(i, scratch.matrix)
 
-      if (p.id === selectedId && view !== 'walk') colour.set(SELECTED_COLOUR)
-      else if (flagged.has(p.id)) colour.set(FLAGGED_COLOUR)
+      if (moved && !override.valid) colour.set(INVALID_COLOUR)
+      else if (p.id === selectedId && view !== 'walk') colour.set(SELECTED_COLOUR)
+      else if (flagged.has(p.id) && !moved) colour.set(FLAGGED_COLOUR)
       else colour.set(CROWN_COLOUR).offsetHSL(0, 0, lightnessVariation(p.id))
       crownMesh.setColorAt(i, colour)
-      stemMesh.setColorAt(i, colour.set(STEM_COLOUR))
+      stemMesh.setColorAt(i, moved && !override.valid ? colour.set(INVALID_COLOUR) : colour.set(STEM_COLOUR))
     })
     for (const m of [crownMesh, stemMesh]) {
       m.count = plants.length
@@ -84,7 +89,7 @@ export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: Obje
       if (m.instanceColor !== null) m.instanceColor.needsUpdate = true
       m.computeBoundingSphere()
     }
-  }, [plants, design, edges, flagged, selectedId, view, cap])
+  }, [plants, design, edges, flagged, selectedId, view, cap, override])
 
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.instanceId === undefined || onObjectPointerDown === undefined) return
@@ -96,6 +101,8 @@ export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: Obje
     const p = plants[e.instanceId]
     if (p !== undefined) clickObject(p.id, e)
   }
+  // Outside select mode (e.g. placing) the plants let clicks through to the ground and tools behind them.
+  const raycast = interactive ? InstancedMesh.prototype.raycast : noRaycast
 
   return (
     <group>
@@ -106,6 +113,7 @@ export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: Obje
         castShadow
         receiveShadow
         frustumCulled={false}
+        raycast={raycast}
         onPointerDown={down}
         onClick={click}
       />
@@ -116,6 +124,7 @@ export function PlantsMesh({ onObjectPointerDown }: { onObjectPointerDown?: Obje
         castShadow
         receiveShadow
         frustumCulled={false}
+        raycast={raycast}
         onPointerDown={down}
         onClick={click}
       />

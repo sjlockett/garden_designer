@@ -31,6 +31,7 @@ export function fixtureDesign(terraces: Terrace[], boundary: Point[] = rectangle
     groundType: 'lawn',
     existing: { atHouse: -0.15, fall: 0.6 },
     terraces,
-    house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: defaultOpenings(10) }
+    house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: defaultOpenings(10) },
+    objects: []
   }
 }

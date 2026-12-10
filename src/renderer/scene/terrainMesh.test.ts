@@ -16,7 +16,8 @@ function design(outline: Point[]): Design {
     groundType: 'lawn',
     existing: { atHouse: -0.15, fall: 0.6 },
     terraces: [patio(outline)],
-    house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: [] }
+    house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: [] },
+    objects: []
   }
 }
 

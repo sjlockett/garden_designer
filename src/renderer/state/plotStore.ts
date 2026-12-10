@@ -3,6 +3,7 @@ import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawEr
 import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
+import type { GardenObject } from '../objects/types'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
 export type { GroundType }
@@ -30,6 +31,7 @@ export type PlotData = {
   existing: ExistingGround
   terraces: Terrace[]
   house: House
+  objects: GardenObject[]
   selectedTerraceId: string | null
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
@@ -99,6 +101,7 @@ export function initialPlotState(): PlotData {
     existing: { atHouse: -0.15, fall: 0 },
     terraces: [],
     house: defaultHouse(boundary),
+    objects: [],
     selectedTerraceId: null,
     notice: null,
     pendingBoundary: null
@@ -106,7 +109,7 @@ export function initialPlotState(): PlotData {
 }
 
 export function designOf(s: PlotData): Design {
-  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house }
+  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, objects: s.objects }
 }
 
 let terraceCounter = 0

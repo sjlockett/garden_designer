@@ -1,4 +1,5 @@
 import type { Point } from '../plot/geometry'
+import type { GardenObject } from '../objects/types'
 
 export type GroundType = 'lawn' | 'gravel' | 'soil' | 'paving'
 
@@ -34,4 +35,5 @@ export type Design = {
   existing: ExistingGround
   terraces: Terrace[]
   house: House
+  objects: GardenObject[]
 }

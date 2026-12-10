@@ -9,8 +9,9 @@ export function useDesign(): Design {
   const existing = usePlotStore((s) => s.existing)
   const terraces = usePlotStore((s) => s.terraces)
   const house = usePlotStore((s) => s.house)
+  const objects = usePlotStore((s) => s.objects)
   return useMemo(
-    () => ({ boundary, groundType, existing, terraces, house }),
-    [boundary, groundType, existing, terraces, house]
+    () => ({ boundary, groundType, existing, terraces, house, objects }),
+    [boundary, groundType, existing, terraces, house, objects]
   )
 }

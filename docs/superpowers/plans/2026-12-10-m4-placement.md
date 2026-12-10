@@ -329,7 +329,7 @@ it('walkStart avoids a bench placed at the default start spot', () => {})
 - Produces:
   - `PlantsMesh`: two `InstancedMesh`es (stem: a cylinder; crown: a low-detail icosahedron). The matrix per plant scales the crown to spread × (height × 0.75) × spread, centred at base + height × 0.625, with the stem at height × 0.25. Capacity grows by doubling; `count` = number of plants. A per-instance colour gives a deterministic ±8% lightness variation from the id; selected = highlight colour, flagged = warning tint. Matrices update in `useLayoutEffect` when `objects`/edges change, not in `useFrame`. Props: `onObjectPointerDown?(id, e)`.
   - `BenchesMesh`: one `<group>` per bench (seat slats, back, legs reaching `groundY`). `rotation-y` = θ in radians. Same tint rules and pointer prop.
-  - `TestProbe` writes `window.__gardenTest = { toScreen(x, y, z): { x: number; y: number }; groundAt(x, z): number; store: typeof usePlotStore }`, mounted only when `import.meta.env.MODE !== 'production'` **or** `process.env.GARDEN_E2E` is passed through by the e2e launch (match how `__gardenCamera` is exposed today: if it is always on, keep this always on too).
+  - `TestProbe` writes `window.__gardenTest = { toScreen(x, y, z): { x: number; y: number }; store: typeof usePlotStore }`, always mounted, like `CameraProbe`'s `window.__gardenCamera` today. Declare it in `env.d.ts`.
   - Objects stay visible in walk mode; selection tint is hidden in walk mode.
 
 - [ ] **Step 1: Mount both meshes and `TestProbe` in `GardenScene`**
@@ -378,7 +378,7 @@ it('walkStart avoids a bench placed at the default start spot', () => {})
 **Interfaces:**
 - Consumes: store actions from Tasks 3–4; `LengthInput`; `isTypingTarget`.
 - Produces:
-  - Tab `{ id: 'objects', label: 'Objects' }`. Selecting an object (`selectedObjectId` becomes non-null) or `startPlacing` switches to it.
+  - Tab `{ id: 'objects', label: 'Objects' }`. Selecting an object (`selectedObjectId` becomes non-null) or `startPlacing` switches to it. Switching away from the Objects tab calls `stopPlacing`.
   - `ObjectsPanel` test ids: `place-plant`, `place-bench` (`aria-pressed` while placing that kind), `object-name`, `object-x`, `object-z`, `object-rotation` (bench), `plant-height`, `plant-spread`, `bench-length`, `duplicate-object`, `delete-object`. Rotation input: a number field in degrees that commits on Enter/blur like `LengthInput`.
   - Toolbar buttons `undo` / `redo` (test ids), disabled when `!canUndo()` / `!canRedo()`.
   - `handleShortcut(e: KeyboardEvent, s: PlotStore): boolean` (true = handled, caller calls `preventDefault`):

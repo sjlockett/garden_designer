@@ -12,7 +12,7 @@ const key = (k: string, init: KeyboardEventInit = {}, target?: EventTarget) => {
 }
 
 const placePlant = (x: number, z: number) => {
-  store().startPlacing('plant')
+  store().startPlacing('shrub')
   store().placeObject({ x, z })
   store().stopPlacing()
 }
@@ -85,10 +85,10 @@ describe('handleShortcut', () => {
   it('Backspace deletes only in select mode', () => {
     placePlant(1, 1)
     store().selectObject(store().objects[0].id)
-    usePlotStore.setState({ mode: 'place', placeKind: 'plant' })
+    usePlotStore.setState({ mode: 'place', placeId: 'shrub' })
     expect(handleShortcut(key('Backspace'), store())).toBe(false)
     expect(store().objects).toHaveLength(1)
-    usePlotStore.setState({ mode: 'select', placeKind: null })
+    usePlotStore.setState({ mode: 'select', placeId: null })
     expect(handleShortcut(key('Backspace'), store())).toBe(true)
     expect(store().objects).toHaveLength(0)
   })

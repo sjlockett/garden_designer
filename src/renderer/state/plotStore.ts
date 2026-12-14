@@ -3,9 +3,10 @@ import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawEr
 import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
-import type { GardenObject, Item, PlaceKind, Plant } from '../objects/types'
-import { newPlant, PLANT_LIMITS } from '../objects/plant'
-import { ITEM_SPECS, newItem } from '../objects/items'
+import type { CatalogueId, GardenObject, Item, Plant } from '../objects/types'
+import { catalogueIdOf, isPlantForm, labelOf, newObjectFor } from '../objects/catalogue'
+import { PLANT_LIMITS } from '../objects/plant'
+import { ITEM_SPECS } from '../objects/items'
 import {
   conflictMessage,
   conflicts,
@@ -49,7 +50,7 @@ export type PlotData = {
   selectedTerraceId: string | null
   selectedObjectId: string | null
   /** What a click adds in place mode. */
-  placeKind: PlaceKind | null
+  placeId: CatalogueId | null
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
   /** A new boundary waiting for confirmation because it would remove terraces or objects (by name). */
@@ -105,8 +106,8 @@ export type PlotActions = {
   updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
   removeOpening(id: string): boolean
 
-  /** Enter place mode for `kind`. Refused while drawing, walking or confirming a boundary; clears both selections. */
-  startPlacing(kind: PlaceKind): void
+  /** Enter place mode for catalogue `id`. Refused while drawing, walking or confirming a boundary; clears both selections. */
+  startPlacing(id: CatalogueId): void
   stopPlacing(): void
   /** Add an object of the place kind at the snapped point. Refused (false, with a notice) on a conflict; stays in place mode. */
   placeObject(p: Point): boolean
@@ -118,7 +119,7 @@ export type PlotActions = {
    */
   moveObject(id: string, p: Point, opts?: { snap?: boolean }): boolean
   setItemRotation(id: string, degrees: number): boolean
-  updatePlant(id: string, patch: Partial<Pick<Plant, 'height' | 'spread'>>): boolean
+  updatePlant(id: string, patch: Partial<Pick<Plant, 'height' | 'spread' | 'form'>>): boolean
   /** Only the sizes the item's spec lists as editable, each within its range; a round item keeps depth = width. */
   updateItem(id: string, patch: Partial<Pick<Item, 'width' | 'depth' | 'height'>>): boolean
   /** Copy the object to the nearest free spot and select the copy; false with a notice if there is none. */
@@ -164,7 +165,7 @@ export function initialPlotState(): PlotData {
     objects: [],
     selectedTerraceId: null,
     selectedObjectId: null,
-    placeKind: null,
+    placeId: null,
     notice: null,
     pendingBoundary: null,
     history: emptyHistory(),
@@ -237,7 +238,7 @@ function highestId(ids: string[], prefix: string): number {
 }
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  const idle = { mode: 'select', draft: null, drawError: null, placeKind: null } as const
+  const idle = { mode: 'select', draft: null, drawError: null, placeId: null } as const
 
   /**
    * A successful design edit: record an undo step if the design changes, apply it and clear any
@@ -292,20 +293,15 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const conflictNotice = (design: Design, o: GardenObject, c: Conflict, ignoreId?: string): string =>
     conflictMessage(c, c === 'item' ? overlappedItemType(design, o, ignoreId) : undefined)
 
-  /** A new object of `kind` at `position`, with the next id and the lowest free name number. */
-  const makeObject = (kind: PlaceKind, position: Point): GardenObject => {
+  /** A new object for catalogue `id` at `position`, with the next id and the lowest free name number. */
+  const makeObject = (id: CatalogueId, position: Point): GardenObject => {
     const { objects } = get()
     const ids = new Set(objects.map((o) => o.id))
-    if (kind === 'plant') {
-      let id: string
-      do id = `p${++plantCounter}`
-      while (ids.has(id))
-      return newPlant(id, freeNumber(objects, 'Plant'), position)
-    }
-    let id: string
-    do id = `i${++itemCounter}`
-    while (ids.has(id))
-    return newItem(kind, id, freeNumber(objects, ITEM_SPECS[kind].label), position)
+    const plant = isPlantForm(id)
+    let objectId: string
+    do objectId = plant ? `p${++plantCounter}` : `i${++itemCounter}`
+    while (ids.has(objectId))
+    return newObjectFor(id, objectId, freeNumber(objects, labelOf(id)), position)
   }
 
   /** Replace object `id` with `fn` of it, if the result gains no new conflict. */
@@ -371,7 +367,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setSnapStep: (snapStep) => set({ snapStep }),
 
     startDrawing: () =>
-      set({ mode: 'draw-plot', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null, selectedObjectId: null }),
+      set({ mode: 'draw-plot', draft: startDraw(), drawError: null, placeId: null, pendingBoundary: null, selectedObjectId: null }),
     cancelDrawing: () => set({ ...idle }),
 
     drawClick(p) {
@@ -449,7 +445,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setNotice: (notice) => set({ notice }),
 
     startTerrace: () =>
-      set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null, selectedObjectId: null }),
+      set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, placeId: null, pendingBoundary: null, selectedObjectId: null }),
     selectTerrace: (selectedTerraceId) => set({ selectedTerraceId, selectedObjectId: null, history: endedGroup(get().history) }),
     updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
@@ -557,12 +553,12 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return true
     },
 
-    startPlacing(kind) {
+    startPlacing(id) {
       const { mode, view, pendingBoundary } = get()
       if (mode === 'draw-plot' || mode === 'draw-terrace' || view === 'walk' || pendingBoundary !== null) return
       set({
         mode: 'place',
-        placeKind: kind,
+        placeId: id,
         draft: null,
         drawError: null,
         selectedTerraceId: null,
@@ -577,8 +573,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     placeObject(p) {
       const s = get()
-      if (s.mode !== 'place' || s.placeKind === null) return false
-      const o = makeObject(s.placeKind, snapPoint(p, s.snapStep))
+      if (s.mode !== 'place' || s.placeId === null) return false
+      const o = makeObject(s.placeId, snapPoint(p, s.snapStep))
       const design = designOf(s)
       const found = conflicts(design, edgesFor(design), o)
       if (found.length > 0) {
@@ -643,7 +639,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         set({ notice: 'No free spot for the copy nearby.' })
         return false
       }
-      const fresh = makeObject(o.kind === 'plant' ? 'plant' : o.type, spot)
+      const fresh = makeObject(catalogueIdOf(o), spot)
       const copy: GardenObject = { ...o, id: fresh.id, name: fresh.name, position: spot }
       edit({ objects: [...s.objects, copy], selectedObjectId: copy.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
       return true

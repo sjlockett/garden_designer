@@ -53,7 +53,7 @@ export function stressDesign(): Design {
     const spread = 0.3 + rand() * 1.7
     if (Math.abs(x) < LANE || Math.hypot(x, z - startZ) < START_CLEAR || insideBench(x, z)) continue
     n++
-    objects.push({ ...newPlant(`p${n}`, n, { x, z }), height, spread })
+    objects.push({ ...newPlant(`p${n}`, n, { x, z }, 'shrub'), height, spread })
   }
 
   return {

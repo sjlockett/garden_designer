@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { usePlotStore } from '../state/plotStore'
-import type { GardenObject, PlaceKind } from '../objects/types'
+import type { CatalogueId, GardenObject } from '../objects/types'
 import { LengthInput } from './LengthInput'
 
 const NOT_ACCEPTED = 'That value was not accepted'
@@ -57,8 +57,8 @@ function DegreesInput(props: { value: number; onCommit: (degrees: number) => boo
   )
 }
 
-function PlaceButton({ kind, label }: { kind: PlaceKind; label: string }) {
-  const pressed = usePlotStore((s) => s.mode === 'place' && s.placeKind === kind)
+function PlaceButton({ kind, label }: { kind: CatalogueId; label: string }) {
+  const pressed = usePlotStore((s) => s.mode === 'place' && s.placeId === kind)
   return (
     <button
       type="button"
@@ -171,7 +171,7 @@ export function ObjectsPanel() {
     <>
       <section className="panel-section">
         <div className="row">
-          <PlaceButton kind="plant" label="Plant" />
+          <PlaceButton kind="shrub" label="Shrub" />
           <PlaceButton kind="bench" label="Bench" />
         </div>
       </section>

@@ -23,7 +23,7 @@ beforeEach(() => {
       }
     ]
   })
-  store().startPlacing('plant')
+  store().startPlacing('shrub')
   store().placeObject({ x: 2, z: 2 })
   store().stopPlacing()
 })

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { edgeLengths, polygonArea, rectangle } from '../plot/geometry'
 import { terracesOutside } from '../terrain/terraces'
 import { deriveEdges } from '../terrain/edges'
+import type { CatalogueId } from '../objects/types'
 import { objectsInTheWay } from '../objects/placement'
 import { stressDesign } from '../objects/stress'
 import { defaultHouse } from '../house/house'
@@ -670,7 +671,7 @@ describe('undo history', () => {
     store().cancelBoundary()
     store().setDragging(true)
     store().setDragging(false)
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     store().placeObject({ x: 50, z: 50 })
     store().stopPlacing()
     store().selectObject('nothing')
@@ -842,7 +843,7 @@ describe('undo groups end between editing sessions', () => {
 
 describe('objects', () => {
   const obj = (i = 0) => store().objects[i]
-  const place = (kind: 'plant' | 'bench', p: { x: number; z: number }) => {
+  const place = (kind: CatalogueId, p: { x: number; z: number }) => {
     store().startPlacing(kind)
     const ok = store().placeObject(p)
     store().stopPlacing()
@@ -861,7 +862,7 @@ describe('objects', () => {
 
   describe('one selection at a time', () => {
     const selectPlant = () => {
-      place('plant', { x: 3, z: 3 })
+      place('shrub', { x: 3, z: 3 })
       store().selectObject(obj().id)
       expect(store().selectedObjectId).toBe(obj().id)
     }
@@ -886,7 +887,7 @@ describe('objects', () => {
     })
 
     it('adding a terrace clears an object selection however it arose', () => {
-      place('plant', { x: 3, z: 3 })
+      place('shrub', { x: 3, z: 3 })
       store().startTerrace()
       usePlotStore.setState({ selectedObjectId: obj().id })
       for (const p of [{ x: -4, z: -3 }, { x: -1, z: -3 }, { x: -1, z: -1 }, { x: -4, z: -1 }]) store().drawClick(p)
@@ -896,16 +897,16 @@ describe('objects', () => {
   })
 
   it('placeObject snaps and adds a plant, staying in place mode', () => {
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect(store().mode).toBe('place')
-    expect(store().placeKind).toBe('plant')
+    expect(store().placeId).toBe('shrub')
     expect(store().placeObject({ x: 1.2, z: 2.9 })).toBe(true)
     expect(store().objects).toHaveLength(1)
-    expect(obj()).toMatchObject({ kind: 'plant', name: 'Plant 1', position: { x: 1, z: 3 }, height: 1, spread: 0.8 })
+    expect(obj()).toMatchObject({ kind: 'plant', name: 'Shrub 1', position: { x: 1, z: 3 }, height: 1.2, spread: 1 })
     expect(obj().id).toMatch(/^p\d+$/)
     expect(store().mode).toBe('place')
     expect(store().placeObject({ x: -2, z: 2 })).toBe(true)
-    expect(obj(1).name).toBe('Plant 2')
+    expect(obj(1).name).toBe('Shrub 2')
     expect(obj(1).id).not.toBe(obj().id)
     store().startPlacing('bench')
     expect(store().placeObject({ x: 2, z: -2 })).toBe(true)
@@ -913,11 +914,11 @@ describe('objects', () => {
     expect(obj(2).id).toMatch(/^i\d+$/)
     store().stopPlacing()
     expect(store().mode).toBe('select')
-    expect(store().placeKind).toBeNull()
+    expect(store().placeId).toBeNull()
   })
 
   it('placeObject outside the plot is refused with the message', () => {
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect(store().placeObject({ x: 20, z: 0 })).toBe(false)
     expect(store().notice).toBe('That spot is outside the plot.')
     expect(store().objects).toEqual([])
@@ -932,15 +933,15 @@ describe('objects', () => {
 
   it('startPlacing is refused while drawing or walking and clears both selections', () => {
     store().startDrawing()
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect(store().mode).toBe('draw-plot')
     store().cancelDrawing()
     store().enterWalk()
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect(store().mode).toBe('select')
     store().leaveWalk()
     drawTerrace(patio)
-    place('plant', { x: 3, z: 3 })
+    place('shrub', { x: 3, z: 3 })
     store().selectObject(obj().id)
     store().startPlacing('bench')
     expect(store().mode).toBe('place')
@@ -951,7 +952,7 @@ describe('objects', () => {
   it('moveObject refuses a wall and keeps the old position', () => {
     drawTerrace(patio)
     store().updateTerrace(store().terraces[0].id, { height: 0.3 })
-    place('plant', { x: 2, z: 2 })
+    place('shrub', { x: 2, z: 2 })
     expect(store().moveObject(obj().id, { x: -2, z: -1.1 })).toBe(false)
     expect(store().notice).toBe('That spot is on a retaining wall.')
     expect(obj().position).toEqual({ x: 2, z: 2 })
@@ -961,7 +962,7 @@ describe('objects', () => {
   })
 
   it('typed position is not snapped', () => {
-    place('plant', { x: 2, z: 2 })
+    place('shrub', { x: 2, z: 2 })
     expect(store().moveObject(obj().id, { x: 1.23, z: 2.34 }, { snap: false })).toBe(true)
     expect(obj().position).toEqual({ x: 1.23, z: 2.34 })
     expect(store().moveObject(obj().id, { x: 1.23, z: 2.34 })).toBe(true)
@@ -970,7 +971,7 @@ describe('objects', () => {
 
   it('selecting an object clears the terrace selection and vice versa', () => {
     drawTerrace(patio)
-    place('plant', { x: 3, z: 3 })
+    place('shrub', { x: 3, z: 3 })
     const tid = store().terraces[0].id
     store().selectTerrace(tid)
     store().selectObject(obj().id)
@@ -981,12 +982,40 @@ describe('objects', () => {
     expect(store().selectedObjectId).toBeNull()
   })
 
+  it('startPlacing grass then placeObject places a grass plant named Grass 1', () => {
+    store().startPlacing('grass')
+    expect(store().placeObject({ x: 1, z: 1 })).toBe(true)
+    expect(obj()).toMatchObject({ kind: 'plant', form: 'grass', name: 'Grass 1', height: 0.8, spread: 0.6 })
+    expect(obj().id).toMatch(/^p\d+$/)
+  })
+
+  it('placing a tree after a shrub names it Tree 1, not Plant 2', () => {
+    place('shrub', { x: 1, z: 1 })
+    place('tree', { x: 4, z: 3 })
+    expect(store().objects.map((o) => o.name)).toEqual(['Shrub 1', 'Tree 1'])
+  })
+
+  it('updatePlant form keeps height, spread and name', () => {
+    place('shrub', { x: 1, z: 1 })
+    expect(store().updatePlant(obj().id, { height: 2, spread: 1.5 })).toBe(true)
+    expect(store().updatePlant(obj().id, { form: 'tree' })).toBe(true)
+    expect(obj()).toMatchObject({ form: 'tree', name: 'Shrub 1', height: 2, spread: 1.5 })
+  })
+
+  it('duplicate of Shed 1 is Shed 2 with the next i id', () => {
+    place('shed', { x: 2, z: 2 })
+    const first = obj().id
+    expect(store().duplicateObject(first)).toBe(true)
+    expect(obj(1)).toMatchObject({ type: 'shed', name: 'Shed 2' })
+    expect(obj(1).id).toBe(`i${Number(first.slice(1)) + 1}`)
+  })
+
   it('duplicateObject places the copy at +max(snap,0.5) and selects it', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     store().updatePlant(obj().id, { height: 2 })
     expect(store().duplicateObject(obj().id)).toBe(true)
     expect(store().objects).toHaveLength(2)
-    expect(obj(1)).toMatchObject({ kind: 'plant', name: 'Plant 2', position: { x: 1.5, z: 1.5 }, height: 2 })
+    expect(obj(1)).toMatchObject({ kind: 'plant', name: 'Shrub 2', position: { x: 1.5, z: 1.5 }, height: 2 })
     expect(store().selectedObjectId).toBe(obj(1).id)
     store().setSnapStep(0.1)
     expect(store().duplicateObject(obj().id)).toBe(true)
@@ -998,15 +1027,15 @@ describe('objects', () => {
 
   it('duplicateObject with no free spot shows the failure notice', () => {
     store().setRectangle(1, 1)
-    place('plant', { x: 0, z: 0 })
+    place('shrub', { x: 0, z: 0 })
     expect(store().duplicateObject(obj().id)).toBe(false)
     expect(store().notice).toBe('No free spot for the copy nearby.')
     expect(store().objects).toHaveLength(1)
   })
 
   it('deleteObject clears the selection', () => {
-    place('plant', { x: 1, z: 1 })
-    place('plant', { x: 2, z: 2 })
+    place('shrub', { x: 1, z: 1 })
+    place('shrub', { x: 2, z: 2 })
     const [a, b] = store().objects
     store().selectObject(a.id)
     store().deleteObject(b.id)
@@ -1027,9 +1056,9 @@ describe('objects', () => {
   })
 
   it('plot redraw asks to remove objects outside and removes them in one undo step', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     place('bench', { x: -3, z: 2 })
-    place('plant', { x: 4, z: 3 })
+    place('shrub', { x: 4, z: 3 })
     const before = designOf(store())
     store().startDrawing()
     for (const p of [{ x: 0, z: 0 }, { x: 4.5, z: 0 }, { x: 4.5, z: 3.5 }, { x: 0, z: 3.5 }]) store().drawClick(p)
@@ -1039,7 +1068,7 @@ describe('objects', () => {
     store().selectObject(obj(1).id)
     const steps = store().history.past.length
     store().confirmBoundary()
-    expect(store().objects.map((o) => o.name)).toEqual(['Plant 1', 'Plant 2'])
+    expect(store().objects.map((o) => o.name)).toEqual(['Shrub 1', 'Shrub 2'])
     expect(store().selectedObjectId).toBeNull()
     expect(store().history.past).toHaveLength(steps + 1)
     expect(store().undo()).toBe(true)
@@ -1047,7 +1076,7 @@ describe('objects', () => {
   })
 
   it('confirming a boundary keeps a selected object that stays inside', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     place('bench', { x: -3, z: 2 })
     store().selectObject(obj().id)
     store().setRectangle(4, 4)
@@ -1068,10 +1097,10 @@ describe('objects', () => {
 
   it('names every newly flagged object in design order', () => {
     drawTerrace(patio)
-    place('plant', { x: -4, z: -1 })
+    place('shrub', { x: -4, z: -1 })
     place('bench', { x: -2.5, z: -1 })
     store().updateTerrace(store().terraces[0].id, { height: 0.3 })
-    expect(store().notice).toBe('Now in the way of a wall or steps: Plant 1, Bench 1.')
+    expect(store().notice).toBe('Now in the way of a wall or steps: Shrub 1, Bench 1.')
   })
 
   it('flagged bench accepts a no-worse edit and refuses a new conflict', () => {
@@ -1082,7 +1111,7 @@ describe('objects', () => {
     expect(store().moveObject(id, { x: -2, z: -1 })).toBe(true)
     expect(store().setItemRotation(id, 5)).toBe(true)
     expect(store().setItemRotation(id, 0)).toBe(true)
-    place('plant', { x: -4.2, z: -0.8 })
+    place('shrub', { x: -4.2, z: -0.8 })
     expect(store().moveObject(id, { x: -3.8, z: -1 })).toBe(false)
     expect(store().notice).toBe('That spot is on a plant.')
     expect(obj().position).toEqual({ x: -2, z: -1 })
@@ -1102,7 +1131,7 @@ describe('objects', () => {
   })
 
   it('limits are enforced: plant height 0.04 and bench width 3.1 refused', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     place('bench', { x: -2, z: 2 })
     const [p, b] = store().objects
     expect(store().updatePlant(p.id, { height: 0.04 })).toBe(false)
@@ -1133,7 +1162,7 @@ describe('objects', () => {
 
   it('a spot on a bench is refused naming the bench', () => {
     place('bench', { x: -2, z: 2 })
-    expect(place('plant', { x: -2, z: 2 })).toBe(false)
+    expect(place('shrub', { x: -2, z: 2 })).toBe(false)
     expect(store().notice).toBe('That spot overlaps a bench.')
     place('bench', { x: 2, z: 2 })
     expect(store().moveObject(obj(1).id, { x: -1.5, z: 2 })).toBe(false)
@@ -1147,17 +1176,17 @@ describe('objects', () => {
   })
 
   it('undo is allowed while placing and returns to select mode', () => {
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     store().placeObject({ x: 1, z: 1 })
     expect(store().canUndo()).toBe(true)
     expect(store().undo()).toBe(true)
     expect(store().objects).toEqual([])
     expect(store().mode).toBe('select')
-    expect(store().placeKind).toBeNull()
+    expect(store().placeId).toBeNull()
   })
 
   it('undo clears an object selection whose object is gone', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     store().selectObject(obj().id)
     store().updatePlant(obj().id, { height: 2 })
     store().undo()
@@ -1168,21 +1197,21 @@ describe('objects', () => {
 
   it('startPlacing is refused while a boundary change awaits confirmation', () => {
     usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'] } })
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect(store().mode).toBe('select')
-    expect(store().placeKind).toBeNull()
+    expect(store().placeId).toBeNull()
   })
 
   it('enterWalk while placing stops placing and walks', () => {
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect(store().enterWalk()).toBe(true)
     expect(store().view).toBe('walk')
     expect(store().mode).toBe('select')
-    expect(store().placeKind).toBeNull()
+    expect(store().placeId).toBeNull()
   })
 
   it('selectObject with an unknown id clears the selection', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     store().selectObject(obj().id)
     expect(store().selectedObjectId).toBe(obj().id)
     store().selectObject('nope')
@@ -1190,28 +1219,28 @@ describe('objects', () => {
   })
 
   it('duplicating while placing returns to select mode with the copy selected', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     store().startPlacing('bench')
     expect(store().duplicateObject(obj().id)).toBe(true)
     expect(store().mode).toBe('select')
-    expect(store().placeKind).toBeNull()
+    expect(store().placeId).toBeNull()
     expect(store().selectedObjectId).toBe(obj(1).id)
   })
 
   it('renameObject groups typing into one undo step', () => {
-    place('plant', { x: 1, z: 1 })
+    place('shrub', { x: 1, z: 1 })
     const steps = store().history.past.length
     store().renameObject(obj().id, 'R')
     store().renameObject(obj().id, 'Rose')
     expect(obj().name).toBe('Rose')
     expect(store().history.past).toHaveLength(steps + 1)
     store().undo()
-    expect(obj().name).toBe('Plant 1')
+    expect(obj().name).toBe('Shrub 1')
   })
 
   describe('object edits are undoable', () => {
     const cases: [string, () => void][] = [
-      ['placeObject', () => place('plant', { x: 2, z: 2 })],
+      ['placeObject', () => place('shrub', { x: 2, z: 2 })],
       ['moveObject', () => store().moveObject(obj().id, { x: 3, z: 3 })],
       ['setItemRotation', () => store().setItemRotation(obj(1).id, 90)],
       ['updatePlant', () => store().updatePlant(obj().id, { spread: 1.2 })],
@@ -1220,7 +1249,7 @@ describe('objects', () => {
       ['deleteObject', () => store().deleteObject(obj(1).id)]
     ]
     it.each(cases)('%s', (_name, action) => {
-      place('plant', { x: 1, z: 1 })
+      place('shrub', { x: 1, z: 1 })
       place('bench', { x: -2, z: 2 })
       const before = designOf(store())
       const steps = store().history.past.length
@@ -1250,14 +1279,14 @@ describe('loadDesign', () => {
         { id: 't700', name: 'Terrace 7', outline: [{ x: 8, z: 4 }, { x: 10, z: 4 }, { x: 10, z: 6 }, { x: 8, z: 6 }], height: 0.3, surface: 'lawn' as const, flights: [{ id: 'f700', edgeIndex: 0, offset: 0.2, width: 1 }] }
       ],
       objects: [
-        { id: 'p900', name: 'Plant 9', kind: 'plant' as const, position: { x: 1, z: 1 }, height: 1, spread: 1 },
+        { id: 'p900', name: 'Shrub 9', kind: 'plant' as const, form: 'shrub' as const, position: { x: 1, z: 1 }, height: 1, spread: 1 },
         { id: 'i700', name: 'Bench 5', kind: 'item' as const, type: 'bench' as const, position: { x: 5, z: 1 }, rotation: 0, width: 1.5, depth: 0.6, height: 0.85 }
       ]
     }
   }
 
   it('replaces the design, clears history, selections and transient state', () => {
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     store().placeObject({ x: 0, z: 0 })
     store().selectObject(store().objects[0].id)
     store().setNotice('hello')
@@ -1271,7 +1300,7 @@ describe('loadDesign', () => {
     expect(s.selectedObjectId).toBeNull()
     expect(s.selectedTerraceId).toBeNull()
     expect(s.mode).toBe('select')
-    expect(s.placeKind).toBeNull()
+    expect(s.placeId).toBeNull()
     expect(s.draft).toBeNull()
     expect(s.notice).toBeNull()
     expect(s.pendingBoundary).toBeNull()
@@ -1280,7 +1309,7 @@ describe('loadDesign', () => {
 
   it('moves the id counters past the loaded ids', () => {
     store().loadDesign(loaded())
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     store().placeObject({ x: -5, z: 0 })
     store().startPlacing('bench')
     store().placeObject({ x: -5, z: 3 })

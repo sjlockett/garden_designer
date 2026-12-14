@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { growCapacity, instancesToRewrite, lightnessVariation, plantInstanceTransform } from './objectInstances'
 
-const plant = { id: 'p1', name: 'Plant 1', kind: 'plant' as const, position: { x: 2, z: -3 }, height: 2, spread: 1.2 }
+const plant = { id: 'p1', name: 'Plant 1', kind: 'plant' as const, form: 'shrub' as const, position: { x: 2, z: -3 }, height: 2, spread: 1.2 }
 
 describe('plantInstanceTransform', () => {
   it('scales the crown to spread x 0.75 height x spread, centred at 0.625 height', () => {

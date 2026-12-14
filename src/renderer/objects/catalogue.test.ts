@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { CATALOGUE, catalogueIdOf, labelOf, newObjectFor, sizeLabel } from './catalogue'
+import type { CatalogueId } from './types'
+
+const P = { x: 1, z: 2 }
+const ALL: CatalogueId[] = ['tree', 'shrub', 'perennial', 'grass', 'bench', 'table', 'chair', 'lounger', 'parasol', 'shed', 'greenhouse', 'summerhouse', 'pergola']
+
+describe('catalogue', () => {
+  it('CATALOGUE lists all 13 ids once, in order', () => {
+    expect(CATALOGUE.map((g) => g.group)).toEqual(['Plants', 'Furniture', 'Structures'])
+    expect(CATALOGUE.flatMap((g) => g.ids)).toEqual(ALL)
+  })
+  it('newObjectFor makes a tree plant', () => {
+    expect(newObjectFor('tree', 'p1', 1, P)).toEqual({ id: 'p1', name: 'Tree 1', kind: 'plant', form: 'tree', position: P, height: 5, spread: 3 })
+  })
+  it('newObjectFor makes a numbered pergola', () => {
+    expect(newObjectFor('pergola', 'i1', 2, P)).toMatchObject({ kind: 'item', type: 'pergola', name: 'Pergola 2' })
+  })
+  it('catalogueIdOf round-trips every id', () => {
+    for (const id of ALL) expect(catalogueIdOf(newObjectFor(id, 'x', 1, P))).toBe(id)
+  })
+  it('labelOf and sizeLabel', () => {
+    expect(labelOf('shrub')).toBe('Shrub')
+    expect(labelOf('shed')).toBe('Shed')
+    expect(sizeLabel('shrub')).toBe('1.20 m tall, 1.00 m across')
+    expect(sizeLabel('parasol')).toBe('2.70 m across')
+    expect(sizeLabel('shed')).toBe('2.40 × 1.80 m')
+    expect(sizeLabel('chair')).toBe('50 cm × 55 cm')
+  })
+})

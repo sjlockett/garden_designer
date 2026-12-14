@@ -14,7 +14,7 @@ beforeEach(() => {
   usePlotStore.setState(initialPlotState())
   store().startPlacing('bench')
   store().placeObject({ x: 1, z: 1 })
-  store().startPlacing('plant')
+  store().startPlacing('shrub')
   store().placeObject({ x: -2, z: -2 })
   store().stopPlacing()
 })
@@ -97,11 +97,11 @@ describe('ObjectsPanel', () => {
   it('place buttons toggle placing and show pressed', async () => {
     const user = userEvent.setup()
     render(<ObjectsPanel />)
-    const plant = screen.getByTestId('place-plant')
+    const plant = screen.getByTestId('place-shrub')
     const bench = screen.getByTestId('place-bench')
     expect(plant.getAttribute('aria-pressed')).toBe('false')
     await user.click(plant)
-    expect(store().placeKind).toBe('plant')
+    expect(store().placeId).toBe('shrub')
     expect(plant.getAttribute('aria-pressed')).toBe('true')
     expect(bench.getAttribute('aria-pressed')).toBe('false')
     await user.click(plant)
@@ -145,7 +145,7 @@ describe('Toolbar undo and redo', () => {
 
   it('Walk is enabled while placing and disabled while drawing', () => {
     render(<Toolbar version="" />)
-    store().startPlacing('plant')
+    store().startPlacing('shrub')
     expect((screen.getByTestId('walk') as HTMLButtonElement).disabled).toBe(false)
   })
 })

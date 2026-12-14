@@ -72,7 +72,7 @@ async function drag(from: { x: number; y: number }, to: { x: number; y: number }
 
 test('place a plant and a bench by clicking the plot', async () => {
   await page.getByTestId('tab-objects').click()
-  await page.getByTestId('place-plant').click()
+  await page.getByTestId('place-shrub').click()
   await clickAt(2, 1)
   await expect.poll(count).toBe(1)
   await page.getByTestId('place-bench').click()

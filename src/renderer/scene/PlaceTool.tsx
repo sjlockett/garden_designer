@@ -2,10 +2,9 @@ import { useMemo, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { snapPoint, type Point } from '../plot/geometry'
 import { itemLayout, plantBaseHeight } from '../objects/ground'
-import { newItem } from '../objects/items'
+import { newObjectFor } from '../objects/catalogue'
 import { conflicts, footprintsOf } from '../objects/placement'
-import { newPlant } from '../objects/plant'
-import type { PlaceKind } from '../objects/types'
+import type { CatalogueId } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import { itemParts } from './itemParts'
 import { plantInstanceTransform } from './objectInstances'
@@ -18,7 +17,7 @@ const PREVIEW_OPACITY = 0.5
 
 /** Place mode: a see-through preview of the object to place under the pointer; click to place it there. */
 export function PlaceTool() {
-  const kind = usePlotStore((s) => s.placeKind)
+  const kind = usePlotStore((s) => s.placeId)
   const snapStep = usePlotStore((s) => s.snapStep)
   const scene = useThree((s) => s.scene)
   const [cursor, setCursor] = useState<Point | null>(null)
@@ -54,12 +53,12 @@ export function PlaceTool() {
 }
 
 /** The object to place, drawn see-through at `at`; red where it can't go. Never takes pointer events. */
-function Preview({ kind, at }: { kind: PlaceKind; at: Point }) {
+function Preview({ kind, at }: { kind: CatalogueId; at: Point }) {
   const design = useDesign()
   const terrain = useTerrain()
   const edges = useEdges()
   const footprints = useMemo(() => footprintsOf(terrain, edges), [terrain, edges])
-  const object = useMemo(() => (kind === 'plant' ? newPlant('preview', 0, at) : newItem(kind, 'preview', 0, at)), [kind, at])
+  const object = useMemo(() => newObjectFor(kind, 'preview', 0, at), [kind, at])
   const blocked = useMemo(() => conflicts(design, edges, object, undefined, footprints).length > 0, [design, edges, object, footprints])
 
   const material = (colour: string) => (

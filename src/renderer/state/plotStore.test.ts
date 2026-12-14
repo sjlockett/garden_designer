@@ -909,8 +909,8 @@ describe('objects', () => {
     expect(obj(1).id).not.toBe(obj().id)
     store().startPlacing('bench')
     expect(store().placeObject({ x: 2, z: -2 })).toBe(true)
-    expect(obj(2)).toMatchObject({ kind: 'bench', name: 'Bench 1', rotation: 0, length: 1.5 })
-    expect(obj(2).id).toMatch(/^b\d+$/)
+    expect(obj(2)).toMatchObject({ kind: 'item', type: 'bench', name: 'Bench 1', rotation: 0, width: 1.5, depth: 0.6, height: 0.85 })
+    expect(obj(2).id).toMatch(/^i\d+$/)
     store().stopPlacing()
     expect(store().mode).toBe('select')
     expect(store().placeKind).toBeNull()
@@ -1078,10 +1078,10 @@ describe('objects', () => {
     store().setSnapStep(0.1)
     benchThenRaise()
     const id = obj().id
-    expect(store().updateBench(id, { length: 2 })).toBe(true)
+    expect(store().updateItem(id, { width: 2 })).toBe(true)
     expect(store().moveObject(id, { x: -2, z: -1 })).toBe(true)
-    expect(store().setBenchRotation(id, 5)).toBe(true)
-    expect(store().setBenchRotation(id, 0)).toBe(true)
+    expect(store().setItemRotation(id, 5)).toBe(true)
+    expect(store().setItemRotation(id, 0)).toBe(true)
     place('plant', { x: -4.2, z: -0.8 })
     expect(store().moveObject(id, { x: -3.8, z: -1 })).toBe(false)
     expect(store().notice).toBe('That spot is on a plant.')
@@ -1101,25 +1101,48 @@ describe('objects', () => {
     expect(store().notice).toBeNull()
   })
 
-  it('limits are enforced: plant height 0.04 and bench length 3.1 refused', () => {
+  it('limits are enforced: plant height 0.04 and bench width 3.1 refused', () => {
     place('plant', { x: 1, z: 1 })
     place('bench', { x: -2, z: 2 })
     const [p, b] = store().objects
     expect(store().updatePlant(p.id, { height: 0.04 })).toBe(false)
     expect(store().updatePlant(p.id, { spread: 20.5 })).toBe(false)
     expect(store().updatePlant(p.id, { height: NaN })).toBe(false)
-    expect(store().updateBench(b.id, { length: 3.1 })).toBe(false)
-    expect(store().updateBench(b.id, { length: 0.7 })).toBe(false)
+    expect(store().updateItem(b.id, { width: 3.1 })).toBe(false)
+    expect(store().updateItem(b.id, { width: 0.7 })).toBe(false)
     expect(store().objects).toEqual([p, b])
     expect(store().updatePlant(p.id, { height: 0.05, spread: 20 })).toBe(true)
-    expect(store().updateBench(b.id, { length: 3 })).toBe(true)
+    expect(store().updateItem(b.id, { width: 3 })).toBe(true)
     expect(store().updatePlant(b.id, { height: 2 })).toBe(false)
-    expect(store().updateBench(p.id, { length: 2 })).toBe(false)
+    expect(store().updateItem(p.id, { width: 2 })).toBe(false)
+  })
+
+  it('updateItem refuses depth and height on a bench', () => {
+    place('bench', { x: -2, z: 2 })
+    const b = obj()
+    const steps = store().history.past.length
+    expect(store().updateItem(b.id, { depth: 0.8 })).toBe(false)
+    expect(store().updateItem(b.id, { height: 1 })).toBe(false)
+    expect(store().updateItem(b.id, { width: 2, depth: 0.8 })).toBe(false)
+    expect(store().updateItem(b.id, { depth: 0.6 })).toBe(false)
+    expect(obj()).toEqual(b)
+    expect(store().history.past).toHaveLength(steps)
+    expect(store().updateItem(b.id, { width: 2 })).toBe(true)
+    expect(obj()).toMatchObject({ width: 2, depth: 0.6, height: 0.85 })
+  })
+
+  it('a spot on a bench is refused naming the bench', () => {
+    place('bench', { x: -2, z: 2 })
+    expect(place('plant', { x: -2, z: 2 })).toBe(false)
+    expect(store().notice).toBe('That spot overlaps a bench.')
+    place('bench', { x: 2, z: 2 })
+    expect(store().moveObject(obj(1).id, { x: -1.5, z: 2 })).toBe(false)
+    expect(store().notice).toBe('That spot overlaps a bench.')
   })
 
   it('typed rotation is kept unsnapped', () => {
     place('bench', { x: 0, z: 0 })
-    expect(store().setBenchRotation(obj().id, 37)).toBe(true)
+    expect(store().setItemRotation(obj().id, 37)).toBe(true)
     expect(obj()).toMatchObject({ rotation: 37 })
   })
 
@@ -1190,9 +1213,9 @@ describe('objects', () => {
     const cases: [string, () => void][] = [
       ['placeObject', () => place('plant', { x: 2, z: 2 })],
       ['moveObject', () => store().moveObject(obj().id, { x: 3, z: 3 })],
-      ['setBenchRotation', () => store().setBenchRotation(obj(1).id, 90)],
+      ['setItemRotation', () => store().setItemRotation(obj(1).id, 90)],
       ['updatePlant', () => store().updatePlant(obj().id, { spread: 1.2 })],
-      ['updateBench', () => store().updateBench(obj(1).id, { length: 2 })],
+      ['updateItem', () => store().updateItem(obj(1).id, { width: 2 })],
       ['duplicateObject', () => store().duplicateObject(obj().id)],
       ['deleteObject', () => store().deleteObject(obj(1).id)]
     ]
@@ -1228,7 +1251,7 @@ describe('loadDesign', () => {
       ],
       objects: [
         { id: 'p900', name: 'Plant 9', kind: 'plant' as const, position: { x: 1, z: 1 }, height: 1, spread: 1 },
-        { id: 'b700', name: 'Bench 5', kind: 'bench' as const, position: { x: 5, z: 1 }, rotation: 0, length: 1.5 }
+        { id: 'i700', name: 'Bench 5', kind: 'item' as const, type: 'bench' as const, position: { x: 5, z: 1 }, rotation: 0, width: 1.5, depth: 0.6, height: 0.85 }
       ]
     }
   }
@@ -1264,7 +1287,7 @@ describe('loadDesign', () => {
     const ids = store().objects.map((o) => o.id)
     expect(new Set(ids).size).toBe(4)
     expect(ids).toContain('p901')
-    expect(ids).toContain('b701')
+    expect(ids).toContain('i701')
   })
 
   it('seeds the terrace, flight and window counters too', () => {

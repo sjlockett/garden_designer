@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { deriveEdges } from '../terrain/edges'
 import { FLIGHT, fixtureDesign, patio } from './fixtures'
 import { moveWalker } from './move'
-import { newBench } from '../objects/bench'
+import { newItem } from '../objects/items'
 import { obstacleGrid, walkObstacles } from './obstacles'
 import type { Terrace } from '../terrain/types'
 
@@ -55,7 +55,7 @@ describe('moveWalker', () => {
   it('is stopped by a bench and slides along it', () => {
     const d = {
       ...fixtureDesign([]),
-      objects: [newBench('b1', 1, { x: 0, z: 0 })]
+      objects: [newItem('bench', 'i1', 1, { x: 0, z: 0 })]
     }
     const o = obstacleGrid(walkObstacles(d, deriveEdges(d)))
     expect(moveWalker({ x: 0, z: 2 }, { x: 0, z: -3 }, o).z).toBeCloseTo(0.55, 3)

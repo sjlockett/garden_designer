@@ -3,10 +3,19 @@ import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawEr
 import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
-import type { Bench, GardenObject, ObjectKind, Plant } from '../objects/types'
+import type { GardenObject, Item, PlaceKind, Plant } from '../objects/types'
 import { newPlant, PLANT_LIMITS } from '../objects/plant'
-import { newBench, BENCH_LIMITS } from '../objects/bench'
-import { conflictMessage, conflicts, duplicateSpot, footprintsOf, noWorse, objectsOutside } from '../objects/placement'
+import { ITEM_SPECS, newItem } from '../objects/items'
+import {
+  conflictMessage,
+  conflicts,
+  duplicateSpot,
+  footprintsOf,
+  noWorse,
+  objectsOutside,
+  overlappedItemType,
+  type Conflict
+} from '../objects/placement'
 import { edgesFor, inTheWayFor } from '../objects/derived'
 import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from './history'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
@@ -40,7 +49,7 @@ export type PlotData = {
   selectedTerraceId: string | null
   selectedObjectId: string | null
   /** What a click adds in place mode. */
-  placeKind: ObjectKind | null
+  placeKind: PlaceKind | null
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
   /** A new boundary waiting for confirmation because it would remove terraces or objects (by name). */
@@ -97,7 +106,7 @@ export type PlotActions = {
   removeOpening(id: string): boolean
 
   /** Enter place mode for `kind`. Refused while drawing, walking or confirming a boundary; clears both selections. */
-  startPlacing(kind: ObjectKind): void
+  startPlacing(kind: PlaceKind): void
   stopPlacing(): void
   /** Add an object of the place kind at the snapped point. Refused (false, with a notice) on a conflict; stays in place mode. */
   placeObject(p: Point): boolean
@@ -108,9 +117,10 @@ export type PlotActions = {
    * `snap` (default true) snaps the point; typed positions pass `{ snap: false }`.
    */
   moveObject(id: string, p: Point, opts?: { snap?: boolean }): boolean
-  setBenchRotation(id: string, degrees: number): boolean
+  setItemRotation(id: string, degrees: number): boolean
   updatePlant(id: string, patch: Partial<Pick<Plant, 'height' | 'spread'>>): boolean
-  updateBench(id: string, patch: Partial<Pick<Bench, 'length'>>): boolean
+  /** Only the sizes the item's spec lists as editable, each within its range; a round item keeps depth = width. */
+  updateItem(id: string, patch: Partial<Pick<Item, 'width' | 'depth' | 'height'>>): boolean
   /** Copy the object to the nearest free spot and select the copy; false with a notice if there is none. */
   duplicateObject(id: string): boolean
   deleteObject(id: string): void
@@ -199,7 +209,7 @@ function inTheWayNotice(before: Design, after: Design): string | null {
   return `Now in the way of a wall or steps: ${names.join(', ')}.`
 }
 
-const inLimits = (v: number, [lo, hi]: number[]): boolean => Number.isFinite(v) && v >= lo && v <= hi
+const inLimits = (v: number, [lo, hi]: readonly number[]): boolean => Number.isFinite(v) && v >= lo && v <= hi
 
 /** The lowest `<prefix> n` not already used by an object. */
 function freeNumber(objects: GardenObject[], prefix: string): number {
@@ -213,7 +223,7 @@ let terraceCounter = 0
 let flightCounter = 0
 let windowCounter = 2
 let plantCounter = 0
-let benchCounter = 0
+let itemCounter = 0
 
 /** The highest number in ids of the form `<prefix><n>`, or 0. */
 function highestId(ids: string[], prefix: string): number {
@@ -278,8 +288,12 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     else set({ pendingBoundary: { boundary: next, removes }, ...idle })
   }
 
+  /** The refusal notice for conflict `c` of `o`, naming the overlapped item's type for an item conflict. */
+  const conflictNotice = (design: Design, o: GardenObject, c: Conflict, ignoreId?: string): string =>
+    conflictMessage(c, c === 'item' ? overlappedItemType(design, o, ignoreId) : undefined)
+
   /** A new object of `kind` at `position`, with the next id and the lowest free name number. */
-  const makeObject = (kind: ObjectKind, position: Point): GardenObject => {
+  const makeObject = (kind: PlaceKind, position: Point): GardenObject => {
     const { objects } = get()
     const ids = new Set(objects.map((o) => o.id))
     if (kind === 'plant') {
@@ -289,9 +303,9 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return newPlant(id, freeNumber(objects, 'Plant'), position)
     }
     let id: string
-    do id = `b${++benchCounter}`
+    do id = `i${++itemCounter}`
     while (ids.has(id))
-    return newBench(id, freeNumber(objects, 'Bench'), position)
+    return newItem(kind, id, freeNumber(objects, ITEM_SPECS[kind].label), position)
   }
 
   /** Replace object `id` with `fn` of it, if the result gains no new conflict. */
@@ -306,7 +320,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     const before = conflicts(design, edges, current, id, footprints)
     const after = conflicts(design, edges, next, id, footprints)
     if (!noWorse(before, after)) {
-      set({ notice: conflictMessage(after.find((c) => !before.includes(c))!) })
+      set({ notice: conflictNotice(design, next, after.find((c) => !before.includes(c))!, id) })
       return false
     }
     edit({ objects: s.objects.map((o) => (o.id === id ? next : o)) })
@@ -568,7 +582,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       const design = designOf(s)
       const found = conflicts(design, edgesFor(design), o)
       if (found.length > 0) {
-        set({ notice: conflictMessage(found[0]) })
+        set({ notice: conflictNotice(design, o, found[0]) })
         return false
       }
       edit({ objects: [...s.objects, o] })
@@ -588,10 +602,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return changeObject(id, (o) => ({ ...o, position }))
     },
 
-    setBenchRotation(id, degrees) {
+    setItemRotation(id, degrees) {
       if (!Number.isFinite(degrees)) return false
       const rotation = (((degrees % 360) + 360) % 360) + 0
-      return changeObject(id, (o) => (o.kind === 'bench' ? { ...o, rotation } : null))
+      return changeObject(id, (o) => (o.kind === 'item' ? { ...o, rotation } : null))
     },
 
     updatePlant(id, patch) {
@@ -602,11 +616,20 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       })
     },
 
-    updateBench(id, patch) {
+    updateItem(id, patch) {
       return changeObject(id, (o) => {
-        if (o.kind !== 'bench') return null
-        const next = { ...o, ...patch }
-        return inLimits(next.length, BENCH_LIMITS.length) ? next : null
+        if (o.kind !== 'item') return null
+        const { editable, round } = ITEM_SPECS[o.type]
+        const next = { ...o }
+        for (const k of ['width', 'depth', 'height'] as const) {
+          const v = patch[k]
+          if (v === undefined) continue
+          const range = editable[k]
+          if (range === undefined || !inLimits(v, range)) return null
+          next[k] = v
+        }
+        if (round) next.depth = next.width
+        return next
       })
     },
 
@@ -620,7 +643,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         set({ notice: 'No free spot for the copy nearby.' })
         return false
       }
-      const fresh = makeObject(o.kind, spot)
+      const fresh = makeObject(o.kind === 'plant' ? 'plant' : o.type, spot)
       const copy: GardenObject = { ...o, id: fresh.id, name: fresh.name, position: spot }
       edit({ objects: [...s.objects, copy], selectedObjectId: copy.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
       return true
@@ -645,7 +668,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       flightCounter = Math.max(flightCounter, highestId(d.terraces.flatMap((t) => t.flights.map((f) => f.id)), 'f'))
       windowCounter = Math.max(windowCounter, highestId(d.house.openings.map((o) => o.id), 'w'))
       plantCounter = Math.max(plantCounter, highestId(d.objects.map((o) => o.id), 'p'))
-      benchCounter = Math.max(benchCounter, highestId(d.objects.map((o) => o.id), 'b'))
+      itemCounter = Math.max(itemCounter, highestId(d.objects.map((o) => o.id), 'i'))
       set({
         boundary: d.boundary,
         groundType: d.groundType,

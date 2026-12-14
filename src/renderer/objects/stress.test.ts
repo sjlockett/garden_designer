@@ -11,7 +11,7 @@ describe('stressDesign', () => {
 
   it('has 2000 plants and 300 benches, all valid', () => {
     expect(design.objects.filter((o) => o.kind === 'plant')).toHaveLength(2000)
-    expect(design.objects.filter((o) => o.kind === 'bench')).toHaveLength(300)
+    expect(design.objects.filter((o) => o.kind === 'item' && o.type === 'bench')).toHaveLength(300)
     expect(new Set(design.objects.map((o) => o.id)).size).toBe(2300)
     const edges = deriveEdges(design)
     const bad = design.objects.filter((o) => conflicts(design, edges, o, o.id).length > 0)

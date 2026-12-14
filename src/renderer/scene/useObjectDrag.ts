@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { snapPoint, type Point } from '../plot/geometry'
-import { conflictMessage, conflicts, footprintsOf, noWorse, type Conflict } from '../objects/placement'
+import { conflictMessage, conflicts, footprintsOf, noWorse, overlappedItemType, type Conflict } from '../objects/placement'
 import { edgesFor } from '../objects/derived'
 import { designOf, usePlotStore } from '../state/plotStore'
 import { DRAG_THRESHOLD_PX, dragOutcome } from './objectDrag'
@@ -16,7 +16,7 @@ import {
 import { pickSurface } from './pickSurface'
 
 /**
- * Press-and-drag on a plant or bench (select mode). The press selects; moving 4 px or more previews the object
+ * Press-and-drag on a plant or item (select mode). The press selects; moving 4 px or more previews the object
  * at the snapped ground point under the pointer (returned as `override` for the meshes to draw); release moves it
  * (one undo step) or, if the spot is taken, puts it back and says why. Escape, a lost pointer or unmount cancels.
  */
@@ -75,7 +75,10 @@ export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; overr
           if (how === 'up') {
             const outcome = dragOutcome(o.position, current, valid, movedPx)
             if (outcome === 'commit') usePlotStore.getState().moveObject(id, current, { snap: false })
-            else if (outcome === 'revert' && found.length > 0) usePlotStore.getState().setNotice(conflictMessage(found[0]))
+            else if (outcome === 'revert' && found.length > 0) {
+              const type = found[0] === 'item' ? overlappedItemType(design, { ...o, position: current }, id) : undefined
+              usePlotStore.getState().setNotice(conflictMessage(found[0], type))
+            }
           }
           setOverride(null)
         }

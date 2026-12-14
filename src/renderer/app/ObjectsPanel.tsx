@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { usePlotStore } from '../state/plotStore'
-import type { GardenObject, ObjectKind } from '../objects/types'
+import type { GardenObject, PlaceKind } from '../objects/types'
 import { LengthInput } from './LengthInput'
 
 const NOT_ACCEPTED = 'That value was not accepted'
@@ -57,7 +57,7 @@ function DegreesInput(props: { value: number; onCommit: (degrees: number) => boo
   )
 }
 
-function PlaceButton({ kind, label }: { kind: ObjectKind; label: string }) {
+function PlaceButton({ kind, label }: { kind: PlaceKind; label: string }) {
   const pressed = usePlotStore((s) => s.mode === 'place' && s.placeKind === kind)
   return (
     <button
@@ -73,7 +73,7 @@ function PlaceButton({ kind, label }: { kind: ObjectKind; label: string }) {
 }
 
 function ObjectFields({ object }: { object: GardenObject }) {
-  const { moveObject, setBenchRotation, updatePlant, updateBench, duplicateObject, deleteObject } = usePlotStore.getState()
+  const { moveObject, setItemRotation, updatePlant, updateItem, duplicateObject, deleteObject } = usePlotStore.getState()
   const { id, position } = object
   return (
     <section className="panel-section">
@@ -107,7 +107,7 @@ function ObjectFields({ object }: { object: GardenObject }) {
           onCommit={(m) => moveObject(id, { x: position.x, z: m }, { snap: false })}
         />
       </label>
-      {object.kind === 'bench' ? (
+      {object.kind === 'item' ? (
         <>
           <label className="field">
             Rotation (°)
@@ -115,17 +115,17 @@ function ObjectFields({ object }: { object: GardenObject }) {
               key={`${id}-rot-${object.rotation}`}
               value={object.rotation}
               testId="object-rotation"
-              onCommit={(d) => setBenchRotation(id, d)}
+              onCommit={(d) => setItemRotation(id, d)}
             />
           </label>
           <label className="field">
-            Length
+            Width
             <LengthInput
-              key={`${id}-len-${object.length}`}
-              value={object.length}
-              testId="bench-length"
+              key={`${id}-w-${object.width}`}
+              value={object.width}
+              testId="item-width"
               errorTitle={NOT_ACCEPTED}
-              onCommit={(m) => updateBench(id, { length: m })}
+              onCommit={(m) => updateItem(id, { width: m })}
             />
           </label>
         </>

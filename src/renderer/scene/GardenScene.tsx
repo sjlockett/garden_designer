@@ -11,13 +11,13 @@ import { HouseMesh } from './HouseMesh'
 import { CameraProbe } from './CameraProbe'
 import { TestProbe } from './TestProbe'
 import { PlantsMesh } from './PlantsMesh'
-import { BenchesMesh } from './BenchesMesh'
+import { ItemsMesh } from './ItemsMesh'
 import { PlaceTool } from './PlaceTool'
 import { RotateRing } from './RotateRing'
 import { useObjectDrag } from './useObjectDrag'
 import type { ObjectOverride } from './objectInteraction'
 
-/** Plants and benches, with press-and-drag to move them, the rotate ring on a selected bench, and the place tool. */
+/** Plants and items, with press-and-drag to move them, the rotate ring on a selected item, and the place tool. */
 function Objects() {
   const mode = usePlotStore((s) => s.mode)
   const view = usePlotStore((s) => s.view)
@@ -27,7 +27,7 @@ function Objects() {
   return (
     <>
       <PlantsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
-      <BenchesMesh onObjectPointerDown={onObjectPointerDown} override={override} />
+      <ItemsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
       {mode === 'select' && view !== 'walk' && <RotateRing override={override} onPreview={setRingOverride} />}
       {mode === 'place' && view !== 'walk' && <PlaceTool />}
     </>

@@ -37,32 +37,6 @@ describe('growCapacity', () => {
   })
 })
 
-import { benchPartTransforms } from './objectInstances'
-
-describe('benchPartTransforms', () => {
-  const bench = { id: 'b1', name: 'Bench 1', kind: 'bench' as const, position: { x: 5, z: 5 }, rotation: 0, length: 2 }
-  const legsAt = (g: number[]) => g.map((groundY, i) => ({ p: { x: 5 + i, z: 5 }, groundY }))
-  it('puts the seat top at seatY', () => {
-    const t = benchPartTransforms(bench, 1, legsAt([0.5, 0.5, 0.5, 0.5]))
-    for (const s of t.slats) expect(s.position.y + s.scale.y / 2).toBeCloseTo(1)
-  })
-  it('makes legs over lower ground longer and reaching it', () => {
-    const t = benchPartTransforms(bench, 1, legsAt([0.5, 0.2, 0.5, 0.5]))
-    expect(t.legs[1].scale.y).toBeGreaterThan(t.legs[0].scale.y)
-    expect(t.legs[1].position.y - t.legs[1].scale.y / 2).toBeCloseTo(0.2)
-  })
-  it('at 90 degrees runs the length along -z and spreads slats along x', () => {
-    const t = benchPartTransforms({ ...bench, rotation: 90 }, 1, legsAt([0, 0, 0, 0]))
-    const s = t.slats[0]
-    expect(s.rotationY).toBeCloseTo(Math.PI / 2)
-    // box local +x (length axis) maps to world (cos, -sin) = (0, -1)
-    expect(Math.cos(s.rotationY)).toBeCloseTo(0)
-    expect(-Math.sin(s.rotationY)).toBeCloseTo(-1)
-    expect(s.position.z).toBeCloseTo(5)
-    expect(Math.abs(s.position.x - 5)).toBeGreaterThan(0.1)
-  })
-})
-
 describe('instancesToRewrite', () => {
   const indexOf = new Map([['p1', 0], ['p2', 1], ['p3', 2]])
 
@@ -81,8 +55,8 @@ describe('instancesToRewrite', () => {
     expect(instancesToRewrite(true, indexOf, 'p1', 'p3')).toEqual([0, 2])
   })
 
-  it('skips ids that are not instances (e.g. a bench override)', () => {
-    expect(instancesToRewrite(true, indexOf, 'b1', 'b2')).toEqual([])
+  it('skips ids that are not instances (e.g. an item override)', () => {
+    expect(instancesToRewrite(true, indexOf, 'i1', 'i2')).toEqual([])
     expect(instancesToRewrite(true, indexOf, null, null)).toEqual([])
   })
 })

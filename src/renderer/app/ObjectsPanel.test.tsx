@@ -20,17 +20,17 @@ beforeEach(() => {
 })
 
 describe('ObjectsPanel', () => {
-  it('shows bench fields and commits a typed length', async () => {
+  it('shows bench fields and commits a typed width', async () => {
     const user = userEvent.setup()
     store().selectObject(store().objects[0].id)
     render(<ObjectsPanel />)
     expect((screen.getByTestId('object-name') as HTMLInputElement).value).toBe('Bench 1')
     expect(screen.getByTestId('object-rotation')).toBeTruthy()
     expect(screen.queryByTestId('plant-height')).toBeNull()
-    const input = screen.getByTestId('bench-length')
+    const input = screen.getByTestId('item-width')
     await user.clear(input)
     await user.type(input, '2 m{Enter}')
-    expect(store().objects[0]).toMatchObject({ length: 2 })
+    expect(store().objects[0]).toMatchObject({ width: 2 })
   })
 
   it('shows a refused value restored with the notice', async () => {
@@ -50,10 +50,10 @@ describe('ObjectsPanel', () => {
     const user = userEvent.setup()
     store().selectObject(store().objects[0].id)
     render(<ObjectsPanel />)
-    const input = screen.getByTestId('bench-length') as HTMLInputElement
+    const input = screen.getByTestId('item-width') as HTMLInputElement
     await user.clear(input)
     await user.type(input, '10 m{Enter}')
-    expect(store().objects[0]).toMatchObject({ length: 1.5 })
+    expect(store().objects[0]).toMatchObject({ width: 1.5 })
     expect(input.className).toBe('invalid')
   })
 

@@ -1,9 +1,6 @@
 import type { Point } from '../plot/geometry'
 
 export type Plant = { id: string; name: string; kind: 'plant'; position: Point; height: number; spread: number }
-export type Bench = { id: string; name: string; kind: 'bench'; position: Point; rotation: number; length: number }
-export type GardenObject = Plant | Bench
-export type ObjectKind = GardenObject['kind']
 
 export type ItemType =
   | 'bench'
@@ -26,3 +23,7 @@ export type Item = {
   depth: number
   height: number
 }
+export type GardenObject = Plant | Item
+export type ObjectKind = GardenObject['kind']
+/** What place mode adds: a plant, or an item of a type. */
+export type PlaceKind = 'plant' | ItemType

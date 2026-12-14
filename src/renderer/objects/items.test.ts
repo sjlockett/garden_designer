@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { benchCorners, benchLegPoints, newBench } from './bench'
-import { ITEM_SPECS, itemCorners, newItem, overallFootprint, solidFootprints, supportPoints } from './items'
+import { ITEM_SPECS, itemAlong, itemCorners, newItem, overallFootprint, solidFootprints, supportPoints } from './items'
 import type { ItemType } from './types'
 
 const O = { x: 0, z: 0 }
@@ -26,14 +25,25 @@ describe('items', () => {
     expect(i.position).toEqual({ x: 1, z: 2 })
   })
 
-  it('itemCorners matches benchCorners for the M4 cases', () => {
+  it('itemAlong at 90° points along −z (as the M4 bench)', () => {
+    const a = itemAlong({ ...newItem('bench', 'i1', 1, O), rotation: 90 })
+    expect(a.x).toBeCloseTo(0)
+    expect(a.z).toBeCloseTo(-1)
+  })
+
+  it('itemCorners spans width × 0.6 around the centre of a bench (the M4 cases)', () => {
     const c = itemCorners({ ...newItem('bench', 'i1', 1, { x: 2, z: 3 }), width: 2 })
     expect(c.map((p) => p.x).sort()).toEqual([1, 1, 3, 3])
     expect(Math.min(...c.map((p) => p.z))).toBeCloseTo(2.7)
-    const b = { ...newBench('b1', 1, O), length: 2, rotation: 90 }
-    const i = { ...newItem('bench', 'i1', 1, O), width: 2, rotation: 90 }
-    const got = itemCorners(i)
-    benchCorners(b).forEach((p, k) => {
+    // Turned 90°: the width runs along z, in the same corner order as the M4 benchCorners.
+    const got = itemCorners({ ...newItem('bench', 'i1', 1, O), width: 2, rotation: 90 })
+    const want = [
+      { x: -0.3, z: 1 },
+      { x: -0.3, z: -1 },
+      { x: 0.3, z: -1 },
+      { x: 0.3, z: 1 }
+    ]
+    want.forEach((p, k) => {
       expect(got[k].x).toBeCloseTo(p.x)
       expect(got[k].z).toBeCloseTo(p.z)
     })
@@ -73,9 +83,15 @@ describe('items', () => {
   })
 
   it('supportPoints per standing type', () => {
-    const b = { ...newBench('b1', 1, O), length: 1.5 }
+    // The M4 bench legs: inset 0.1 along and 0.05 across.
     const legs = supportPoints(newItem('bench', 'i1', 1, O))
-    benchLegPoints(b).forEach((p, k) => {
+    const want = [
+      { x: -0.65, z: -0.25 },
+      { x: 0.65, z: -0.25 },
+      { x: 0.65, z: 0.25 },
+      { x: -0.65, z: 0.25 }
+    ]
+    want.forEach((p, k) => {
       expect(legs[k].x).toBeCloseTo(p.x)
       expect(legs[k].z).toBeCloseTo(p.z)
     })

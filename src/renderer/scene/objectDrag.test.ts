@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH_SEAT, newBench } from '../objects/bench'
-import { benchLayout } from '../objects/ground'
-import type { Bench } from '../objects/types'
+import { itemLayout } from '../objects/ground'
+import { newItem } from '../objects/items'
+import type { Item } from '../objects/types'
 import { deriveEdges } from '../terrain/edges'
 import { fixtureDesign, patio } from '../walk/fixtures'
 import { dragOutcome, pointerAngle, RING_LIFT, ringHeight, ringRotation, snapAngle } from './objectDrag'
@@ -78,8 +78,8 @@ describe('ringRotation', () => {
 describe('ringHeight', () => {
   const d = fixtureDesign([patio()])
   const edges = deriveEdges(d)
-  const bench: Bench = { ...newBench('b1', 1, { x: 2, z: 2 }), rotation: 0 }
-  const groundUnder = (b: Bench) => benchLayout(d, edges, b).seatY - BENCH_SEAT
+  const bench: Item = { ...newItem('bench', 'i1', 1, { x: 2, z: 2 }), rotation: 0 }
+  const groundUnder = (b: Item) => itemLayout(d, edges, b).baseY
 
   it('sits just above the ground under the stored bench', () => {
     expect(ringHeight(d, edges, bench, null)).toBeCloseTo(groundUnder(bench) + RING_LIFT)

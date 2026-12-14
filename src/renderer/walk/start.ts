@@ -1,5 +1,5 @@
 import { houseWall } from '../house/house'
-import { benchCorners } from '../objects/bench'
+import { solidFootprints } from '../objects/items'
 import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { bounds, pointInPolygon, type Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
@@ -10,11 +10,11 @@ const LAST_TRY = 3
 const TRY_STEP = 0.1
 const GRID = 0.25
 
-/** Obstacle segments are outlines, so a body wholly inside a bench or a wide plant touches none: test those directly. */
+/** Obstacle segments are outlines, so a body wholly inside an item or a wide plant touches none: test those directly. */
 function insideObject(design: Design, p: Point): boolean {
   return design.objects.some((o) =>
-    o.kind === 'bench'
-      ? pointInPolygon(p, benchCorners(o)) !== 'outside'
+    o.kind === 'item'
+      ? solidFootprints(o).some((f) => pointInPolygon(p, f) !== 'outside')
       : plantBlocks(o) &&
         Math.hypot(p.x - o.position.x, p.z - o.position.z) < plantCrownRadius(o) * PLANT_BLOCK_FRACTION
   )

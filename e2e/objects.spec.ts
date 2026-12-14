@@ -33,10 +33,12 @@ test.afterAll(async () => {
 
 type Obj = {
   id: string
-  kind: 'plant' | 'bench'
+  kind: 'plant' | 'item'
+  type?: string
   position: { x: number; z: number }
   rotation: number
-  length: number
+  width: number
+  depth: number
 }
 type Snap = { mode: string; objects: Obj[]; notice: string | null; selected: string | null; dragging: boolean }
 
@@ -46,7 +48,7 @@ const state = (): Promise<Snap> =>
     return { mode: s.mode, objects: s.objects, notice: s.notice, selected: s.selectedObjectId, dragging: s.dragging }
   })
 const count = async () => (await state()).objects.length
-const bench = async () => (await state()).objects.find((o) => o.kind === 'bench')!
+const bench = async () => (await state()).objects.find((o) => o.kind === 'item' && o.type === 'bench')!
 
 const toScreen = (x: number, y: number, z: number) =>
   page.evaluate(
@@ -77,7 +79,8 @@ test('place a plant and a bench by clicking the plot', async () => {
   await clickAt(-2, 2)
   await expect.poll(count).toBe(2)
   const s = await state()
-  expect(s.objects.map((o) => o.kind).sort()).toEqual(['bench', 'plant'])
+  expect(s.objects.map((o) => o.kind).sort()).toEqual(['item', 'plant'])
+  expect(s.objects.find((o) => o.kind === 'item')!.type).toBe('bench')
 })
 
 test('a click outside the plot while placing adds nothing and shows the notice', async () => {
@@ -99,7 +102,7 @@ test('clicking a bench selects it and shows its fields', async () => {
   const b = await bench()
   await clickAt(b.position.x, b.position.z, SEAT)
   await expect.poll(async () => (await state()).selected).toBe(b.id)
-  await expect(page.getByTestId('bench-length')).toBeVisible()
+  await expect(page.getByTestId('item-width')).toBeVisible()
 })
 
 test('dragging the bench 1 m moves it by 1 m', async () => {
@@ -113,7 +116,7 @@ test('dragging the bench 1 m moves it by 1 m', async () => {
 
 test('dragging the rotate ring rotates in 15 degree steps', async () => {
   const b = await bench()
-  const r = b.length / 2 + 0.3
+  const r = Math.max(b.width, b.depth) / 2 + 0.3
   const ringY = GROUND + 0.05
   const from = await toScreen(b.position.x + r, ringY, b.position.z)
   await page.mouse.move(from.x, from.y)
@@ -130,11 +133,11 @@ test('dragging the rotate ring rotates in 15 degree steps', async () => {
   expect(((rot % 15) + 15) % 15).toBeCloseTo(0, 6)
 })
 
-test('typing a length updates the bench', async () => {
-  const input = page.getByTestId('bench-length')
+test('typing a width updates the bench', async () => {
+  const input = page.getByTestId('item-width')
   await input.fill('2')
   await input.press('Enter')
-  await expect.poll(async () => (await bench()).length).toBeCloseTo(2, 5)
+  await expect.poll(async () => (await bench()).width).toBeCloseTo(2, 5)
 })
 
 test('Duplicate adds a copy and the Delete key removes it', async () => {

@@ -1,4 +1,4 @@
-import { benchCorners } from '../objects/bench'
+import { solidFootprints } from '../objects/items'
 import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { distanceToSegment, type Point } from '../plot/geometry'
 import { wallRunFootprints, type DerivedEdges } from '../terrain/edges'
@@ -15,7 +15,7 @@ export const WALK_RADIUS = 0.25
 /**
  * Everything that stops the walker: each plot boundary edge, and the outline of each retaining
  * wall's footprint (front face on the wall line, back face 0.2 m towards the higher side, and the
- * two end caps), each bench's four sides, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
+ * two end caps), the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
  */
 export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   const { boundary } = design
@@ -36,9 +36,10 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   }
 
   for (const o of design.objects) {
-    if (o.kind === 'bench') {
-      const c = benchCorners(o)
-      for (let i = 0; i < 4; i++) segments.push({ a: c[i], b: c[(i + 1) % 4] })
+    if (o.kind === 'item') {
+      for (const c of solidFootprints(o)) {
+        for (let i = 0; i < c.length; i++) segments.push({ a: c[i], b: c[(i + 1) % c.length] })
+      }
     } else if (plantBlocks(o)) {
       const r = plantCrownRadius(o) * PLANT_BLOCK_FRACTION
       const ring = Array.from({ length: PLANT_SIDES }, (_, i) => {

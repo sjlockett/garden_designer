@@ -36,7 +36,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
   const edges = useEdges()
   const plants = useMemo(() => objects.filter((o): o is Plant => o.kind === 'plant'), [objects])
   const indexOf = useMemo(() => new Map(plants.map((p, i) => [p.id, i])), [plants])
-  // Recomputed only when the terrain or the objects change (shared with the benches and the store).
+  // Recomputed only when the terrain or the objects change (shared with the items and the store).
   const flagged = useMemo(() => inTheWayFor({ ...terrain, objects }), [terrain, objects])
 
   const capacity = useRef(0)

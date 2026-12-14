@@ -1,12 +1,12 @@
 import { pointInPolygon, polygonsOverlap, polygonWithin, type Point } from '../plot/geometry'
 import { flightFootprints, wallFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design, Terrain } from '../terrain/types'
-import { benchCorners } from './bench'
-import type { GardenObject } from './types'
+import { ITEM_SPECS, overallFootprint, solidFootprints } from './items'
+import type { GardenObject, Item, ItemType } from './types'
 
-export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'bench' | 'plant'
+export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'item' | 'plant'
 
-const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'bench', 'plant']
+const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'item', 'plant']
 const SEARCH_RADIUS = 5
 const MIN_OFFSET = 0.5
 
@@ -50,11 +50,30 @@ function terrainConflicts(o: GardenObject, { walls, flights }: Footprints, found
     if (walls.some((w) => boxesMeet(at, w.box) && touches(o.position, w.poly))) found.add('wall')
     return
   }
-  const corners = benchCorners(o)
-  const box = boxOf(corners)
-  const hits = (s: Shape) => boxesMeet(box, s.box) && polygonsOverlap(corners, s.poly)
+  const solids = solidFootprints(o).map(shape)
+  const hits = (s: Shape) => solids.some((f) => boxesMeet(f.box, s.box) && polygonsOverlap(f.poly, s.poly))
   if (walls.some(hits)) found.add('wall')
   if (flights.some(hits)) found.add('flight')
+}
+
+/** True when a plant centre at `p` stands on one of the item's solid parts. */
+const plantOnItem = (p: Point, i: Item): boolean => solidFootprints(i).some((f) => touches(p, f))
+
+/** The first other item that `o` overlaps (a plant by its centre, an item by its solid parts), if any. */
+function overlappedItem(others: GardenObject[], o: GardenObject): Item | undefined {
+  if (o.kind === 'plant') return others.find((x): x is Item => x.kind === 'item' && plantOnItem(o.position, x))
+  const mine = solidFootprints(o)
+  return others.find(
+    (x): x is Item => x.kind === 'item' && solidFootprints(x).some((g) => mine.some((f) => polygonsOverlap(f, g)))
+  )
+}
+
+/** The type of the item `o` would overlap where it stands, for the conflict message. `ignoreId` skips the moved object. */
+export function overlappedItemType(design: Design, o: GardenObject, ignoreId?: string): ItemType | undefined {
+  return overlappedItem(
+    design.objects.filter((x) => x.id !== ignoreId),
+    o
+  )?.type
 }
 
 /**
@@ -74,13 +93,12 @@ export function conflicts(
 
   if (o.kind === 'plant') {
     if (pointInPolygon(o.position, design.boundary) !== 'inside') found.add('outside-plot')
-    if (others.some((x) => x.kind === 'bench' && touches(o.position, benchCorners(x)))) found.add('bench')
   } else {
-    const corners = benchCorners(o)
-    if (!polygonWithin(corners, design.boundary)) found.add('outside-plot')
-    if (others.some((x) => x.kind === 'bench' && polygonsOverlap(corners, benchCorners(x)))) found.add('bench')
-    if (others.some((x) => x.kind === 'plant' && touches(x.position, corners))) found.add('plant')
+    if (!polygonWithin(overallFootprint(o), design.boundary)) found.add('outside-plot')
+    const solids = solidFootprints(o)
+    if (others.some((x) => x.kind === 'plant' && solids.some((f) => touches(x.position, f)))) found.add('plant')
   }
+  if (overlappedItem(others, o) !== undefined) found.add('item')
   return ORDER.filter((c) => found.has(c))
 }
 
@@ -108,11 +126,12 @@ export function objectsInTheWay(design: Design, edges: DerivedEdges): string[] {
 /** Objects that break the outside-plot rule alone, e.g. after the boundary changes. */
 export function objectsOutside(boundary: Point[], objects: GardenObject[]): GardenObject[] {
   return objects.filter((o) =>
-    o.kind === 'plant' ? pointInPolygon(o.position, boundary) !== 'inside' : !polygonWithin(benchCorners(o), boundary)
+    o.kind === 'plant' ? pointInPolygon(o.position, boundary) !== 'inside' : !polygonWithin(overallFootprint(o), boundary)
   )
 }
 
-export function conflictMessage(c: Conflict): string {
+/** The refusal notice for `c`; an 'item' conflict names the overlapped item's type when it is given. */
+export function conflictMessage(c: Conflict, itemType?: ItemType): string {
   switch (c) {
     case 'outside-plot':
       return 'That spot is outside the plot.'
@@ -120,8 +139,8 @@ export function conflictMessage(c: Conflict): string {
       return 'That spot is on a retaining wall.'
     case 'flight':
       return 'That spot is on a flight of steps.'
-    case 'bench':
-      return 'That spot overlaps a bench.'
+    case 'item':
+      return itemType === undefined ? 'That spot overlaps an item.' : `That spot overlaps a ${ITEM_SPECS[itemType].label.toLowerCase()}.`
     case 'plant':
       return 'That spot is on a plant.'
   }

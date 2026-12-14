@@ -1,7 +1,7 @@
 import { rectangle } from '../plot/geometry'
 import { defaultHouse } from '../house/house'
 import type { Design } from '../terrain/types'
-import { newBench } from './bench'
+import { newItem } from './items'
 import { newPlant } from './plant'
 import type { GardenObject } from './types'
 
@@ -40,7 +40,7 @@ export function stressDesign(): Design {
     const x = i < COLS / 2 ? -18 + 1.8 * i : 1.8 + 1.8 * (i - COLS / 2)
     for (let j = 0; j < ROWS; j++) benches.push({ x, z: -9.8 + 1.4 * j })
   }
-  benches.forEach((p, k) => objects.push(newBench(`b${k + 1}`, k + 1, p)))
+  benches.forEach((p, k) => objects.push(newItem('bench', `i${k + 1}`, k + 1, p)))
 
   const rand = rng(20261210)
   const startZ = -LENGTH / 2 + 0.5

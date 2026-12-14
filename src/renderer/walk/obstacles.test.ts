@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pointInPolygon, rectangle } from '../plot/geometry'
 import { deriveEdges } from '../terrain/edges'
 import { FLIGHT, fixtureDesign, patio } from './fixtures'
-import { newBench } from '../objects/bench'
+import { newItem } from '../objects/items'
 import { newPlant } from '../objects/plant'
 import { obstacleGrid, overlaps, walkObstacles } from './obstacles'
 
@@ -45,7 +45,7 @@ describe('walkObstacles', () => {
   it('a bench adds its four footprint sides', () => {
     const d = {
       ...fixtureDesign([]),
-      objects: [newBench('b1', 1, { x: 0, z: 0 })]
+      objects: [newItem('bench', 'i1', 1, { x: 0, z: 0 })]
     }
     const segs = segmentsOf(d)
     expect(segs).toHaveLength(8)

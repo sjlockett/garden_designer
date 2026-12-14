@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { snapPoint, type Point } from '../plot/geometry'
-import { newBench } from '../objects/bench'
-import { benchLayout, plantBaseHeight } from '../objects/ground'
+import { itemLayout, plantBaseHeight } from '../objects/ground'
+import { newItem } from '../objects/items'
 import { conflicts, footprintsOf } from '../objects/placement'
 import { newPlant } from '../objects/plant'
-import type { ObjectKind } from '../objects/types'
+import type { PlaceKind } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
-import { benchPartTransforms, plantInstanceTransform, type BoxPart } from './objectInstances'
+import { itemParts } from './itemParts'
+import { plantInstanceTransform } from './objectInstances'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
 import { CROWN_COLOUR, INVALID_COLOUR, noRaycast, STEM_COLOUR, WOOD_COLOUR } from './objectInteraction'
 import { pickSurface } from './pickSurface'
@@ -53,12 +54,12 @@ export function PlaceTool() {
 }
 
 /** The object to place, drawn see-through at `at`; red where it can't go. Never takes pointer events. */
-function Preview({ kind, at }: { kind: ObjectKind; at: Point }) {
+function Preview({ kind, at }: { kind: PlaceKind; at: Point }) {
   const design = useDesign()
   const terrain = useTerrain()
   const edges = useEdges()
   const footprints = useMemo(() => footprintsOf(terrain, edges), [terrain, edges])
-  const object = useMemo(() => (kind === 'plant' ? newPlant('preview', 0, at) : newBench('preview', 0, at)), [kind, at])
+  const object = useMemo(() => (kind === 'plant' ? newPlant('preview', 0, at) : newItem(kind, 'preview', 0, at)), [kind, at])
   const blocked = useMemo(() => conflicts(design, edges, object, undefined, footprints).length > 0, [design, edges, object, footprints])
 
   const material = (colour: string) => (
@@ -81,9 +82,8 @@ function Preview({ kind, at }: { kind: ObjectKind; at: Point }) {
     )
   }
 
-  const { seatY, legs } = benchLayout(design, edges, object)
-  const parts = benchPartTransforms(object, seatY, legs)
-  const boxes: BoxPart[] = [...parts.slats, parts.back, ...parts.legs]
+  // Only box parts exist so far (the bench); other shapes are drawn here once their items are.
+  const boxes = itemParts(object, itemLayout(design, edges, object)).filter((p) => p.shape === 'box')
   return (
     <group>
       {boxes.map((b, i) => (

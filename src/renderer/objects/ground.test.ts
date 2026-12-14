@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { deriveEdges, flightFootprints, wallFootprints } from '../terrain/edges'
 import { walkObstacles } from '../walk/obstacles'
 import { FLIGHT, fixtureDesign, patio } from '../walk/fixtures'
-import { benchLayout, plantBaseHeight } from './ground'
-import { newBench } from './bench'
+import { itemLayout, plantBaseHeight } from './ground'
+import { newItem } from './items'
 import { newPlant } from './plant'
 
 describe('plantBaseHeight', () => {
@@ -15,13 +15,14 @@ describe('plantBaseHeight', () => {
   })
 })
 
-describe('benchLayout', () => {
-  it('stays level on a slope, seat 0.45 above its highest leg', () => {
+describe('itemLayout', () => {
+  it('a bench stays level on a slope, its base at its highest leg', () => {
     const d = fixtureDesign([])
     const e = deriveEdges(d)
-    const l = benchLayout(d, e, { ...newBench('b1', 1, { x: 0, z: 2 }), rotation: 90 })
-    expect(l.seatY).toBeCloseTo(Math.max(...l.legs.map((g) => g.groundY)) + 0.45)
-    expect(new Set(l.legs.map((g) => g.groundY.toFixed(3))).size).toBeGreaterThan(1)
+    const l = itemLayout(d, e, { ...newItem('bench', 'i1', 1, { x: 0, z: 2 }), rotation: 90 })
+    expect(l.supports).toHaveLength(4)
+    expect(l.baseY).toBeCloseTo(Math.max(...l.supports.map((g) => g.groundY)))
+    expect(new Set(l.supports.map((g) => g.groundY.toFixed(3))).size).toBeGreaterThan(1)
   })
 })
 

@@ -1160,6 +1160,17 @@ describe('objects', () => {
     expect(obj()).toMatchObject({ width: 2, depth: 0.6, height: 0.85 })
   })
 
+  it('updateItem refuses a width that overlaps the next item', () => {
+    place('bench', { x: -2, z: 2 })
+    place('bench', { x: 0, z: 2 })
+    const b = obj()
+    store().setNotice(null)
+    expect(store().updateItem(b.id, { width: 3 })).toBe(false)
+    expect(store().notice).toBe('That spot overlaps a bench.')
+    expect(obj()).toEqual(b)
+    expect(obj()).toMatchObject({ width: 1.5 })
+  })
+
   it('a spot on a bench is refused naming the bench', () => {
     place('bench', { x: -2, z: 2 })
     expect(place('shrub', { x: -2, z: 2 })).toBe(false)

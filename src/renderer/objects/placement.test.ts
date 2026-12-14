@@ -8,16 +8,18 @@ import {
   conflictMessage,
   conflicts,
   duplicateSpot,
+  itemsClash,
   noWorse,
   objectsInTheWay,
   objectsOutside,
   overlappedItemType
 } from './placement'
-import type { GardenObject, Item, Plant } from './types'
+import type { GardenObject, Item, ItemType, Plant } from './types'
 import { stressDesign } from './stress'
 
 const plantAt = (x: number, z: number, id = 'p1'): Plant => newPlant(id, 1, { x, z })
 const benchAt = (x: number, z: number, id = 'i1', rotation = 0): Item => ({ ...newItem('bench', id, 1, { x, z }), rotation })
+const itemAt = (type: ItemType, x: number, z: number, id = 'i1'): Item => newItem(type, id, 1, { x, z })
 const withObjects = (terraces: ReturnType<typeof patio>[], objects: GardenObject[]) => ({ ...fixtureDesign(terraces), objects })
 
 describe('conflicts', () => {
@@ -120,7 +122,13 @@ describe('objectsInTheWay / objectsOutside', () => {
 
 describe('conflictMessage', () => {
   it('has copy for every conflict', () => {
-    for (const c of ['outside-plot', 'wall', 'flight', 'item', 'plant'] as const) expect(conflictMessage(c).length).toBeGreaterThan(0)
+    for (const c of ['outside-plot', 'wall', 'flight', 'plant'] as const) expect(conflictMessage(c).length).toBeGreaterThan(0)
+    expect(conflictMessage('item', 'table').length).toBeGreaterThan(0)
+  })
+
+  it('an item conflict needs the item type', () => {
+    // @ts-expect-error the overlapped item's type is required for an item conflict
+    conflictMessage('item')
   })
 })
 
@@ -225,5 +233,119 @@ describe('objectsInTheWay at stress load', () => {
       .map((o) => o.id)
     expect(expected.length).toBeGreaterThan(0)
     expect(objectsInTheWay(d, edges)).toEqual(expected)
+  })
+})
+
+describe('every item type', () => {
+  const check = (placed: GardenObject[], o: GardenObject) => {
+    const d = withObjects([], placed)
+    return conflicts(d, deriveEdges(d), o)
+  }
+  /** A 3 x 3 m pergola centred at (x, 1): at x = 0 its outline is x -1.5..1.5, z -0.5..2.5, posts in the corners. */
+  const pergola = (id = 'g1', x = 0) => itemAt('pergola', x, 1, id)
+
+  it('chair under a table is allowed', () => {
+    const table = itemAt('table', 0, 2, 't1')
+    const chair = itemAt('chair', 0, 2.3, 'c1')
+    expect(check([table], chair)).toEqual([])
+    expect(check([chair], table)).toEqual([])
+    expect(itemsClash(chair, table)).toBe(false)
+    expect(itemsClash(table, chair)).toBe(false)
+  })
+
+  it('parasol pole inside a table is allowed', () => {
+    const table = itemAt('table', 0, 2, 't1')
+    const parasol = itemAt('parasol', 0, 2, 'u1')
+    expect(check([table], parasol)).toEqual([])
+    expect(check([parasol], table)).toEqual([])
+    expect(itemsClash(parasol, table)).toBe(false)
+  })
+
+  it('two tables overlapping clash', () => {
+    expect(check([itemAt('table', 0, 2, 't1')], itemAt('table', 0.5, 2, 't2'))).toEqual(['item'])
+    expect(itemsClash(itemAt('table', 0, 2, 't1'), itemAt('table', 0.5, 2, 't2'))).toBe(true)
+  })
+
+  it('a chair still clashes with a bench, and two parasol poles clash', () => {
+    expect(check([benchAt(0, 2)], itemAt('chair', 0, 2, 'c1'))).toEqual(['item'])
+    expect(check([itemAt('parasol', 0, 2, 'u1')], itemAt('parasol', 0.1, 2, 'u2'))).toEqual(['item'])
+    // canopies may overlap when the poles stand apart
+    expect(check([itemAt('parasol', 0, 2, 'u1')], itemAt('parasol', 1, 2, 'u2'))).toEqual([])
+  })
+
+  it('bench under a pergola between its posts is allowed', () => {
+    const bench = benchAt(0, 1, 'b1')
+    expect(check([pergola()], bench)).toEqual([])
+    expect(check([bench], pergola())).toEqual([])
+    expect(itemsClash(bench, pergola())).toBe(false)
+  })
+
+  it('bench on a pergola post clashes', () => {
+    // the post in the (+x, +z) corner is centred at (1.44, 2.44)
+    const bench = benchAt(1.44, 2.44, 'b1')
+    expect(check([pergola()], bench)).toEqual(['item'])
+    expect(check([bench], pergola())).toEqual(['item'])
+  })
+
+  it("shed overlapping a pergola's outline clashes", () => {
+    // shed x 1.3..3.7, z 0.1..1.9: inside the outline's edge, clear of every post
+    const shed = itemAt('shed', 2.5, 1, 's1')
+    expect(check([pergola()], shed)).toEqual(['item'])
+    expect(check([shed], pergola())).toEqual(['item'])
+    expect(itemsClash(shed, pergola())).toBe(true)
+    // a shed beside the outline is fine
+    expect(check([pergola()], itemAt('shed', 2.75, 1, 's1'))).toEqual([])
+  })
+
+  it('two pergolas overlapping clash', () => {
+    // the posts stand apart, but the outlines overlap
+    expect(check([pergola('g1')], pergola('g2', 2))).toEqual(['item'])
+    expect(check([pergola('g1')], pergola('g2', 3))).toEqual([])
+  })
+
+  it('parasol canopy past the boundary is outside-plot', () => {
+    // pole at x 3.85..4.15, canopy out to x 5.35, past the boundary at x 5
+    expect(check([], itemAt('parasol', 4, 0, 'u1'))).toEqual(['outside-plot'])
+    expect(check([], itemAt('parasol', 3.6, 0, 'u1'))).toEqual([])
+  })
+
+  it('plant under a pergola is allowed; plant on a shed is refused', () => {
+    expect(check([pergola()], plantAt(0, 1))).toEqual([])
+    expect(check([plantAt(0, 1)], pergola())).toEqual([])
+    const shed = itemAt('shed', 3, 1, 's1')
+    expect(check([shed], plantAt(3, 1))).toEqual(['item'])
+    expect(check([plantAt(3, 1)], shed)).toEqual(['plant'])
+    // a plant under a parasol canopy, away from its pole, is allowed
+    expect(check([itemAt('parasol', 0, 2, 'u1')], plantAt(0.8, 2))).toEqual([])
+  })
+
+  it('wall between pergola posts is not in the way', () => {
+    // pergola z -2.6..0.4; the patio wall at z -1.2..-1 passes between its posts
+    const d = withObjects([patio()], [itemAt('pergola', 0, -1.1, 'g1')])
+    const e = deriveEdges(d)
+    expect(objectsInTheWay(d, e)).toEqual([])
+    expect(conflicts(d, e, d.objects[0], 'g1')).toEqual([])
+  })
+
+  it('wall under a pergola post is in the way', () => {
+    // the near posts stand at z -1.16..-1.04, on the wall
+    const d = withObjects([patio()], [itemAt('pergola', 0, 0.34, 'g1')])
+    const e = deriveEdges(d)
+    expect(objectsInTheWay(d, e)).toEqual(['g1'])
+    expect(conflicts(d, e, d.objects[0], 'g1')).toEqual(['wall'])
+  })
+
+  it("conflictMessage('item', 'shed') names the shed", () => {
+    expect(conflictMessage('item', 'shed')).toBe('That spot overlaps a shed.')
+  })
+
+  it('overlappedItemType names the shed', () => {
+    // shed x 1.3..3.7, over the pergola outline's edge
+    const d = withObjects([], [itemAt('shed', 2.5, 1, 's1')])
+    expect(overlappedItemType(d, plantAt(3, 1))).toBe('shed')
+    expect(overlappedItemType(d, pergola())).toBe('shed')
+    expect(overlappedItemType(d, benchAt(0, 3))).toBeUndefined()
+    // a chair under a table names nothing, as it is allowed there
+    expect(overlappedItemType(withObjects([], [itemAt('table', 0, 2, 't1')]), itemAt('chair', 0, 2, 'c1'))).toBeUndefined()
   })
 })

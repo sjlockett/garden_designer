@@ -36,6 +36,7 @@ function boxOf(pts: Point[]): Box {
   return { minX: minX - BOX_MARGIN, maxX: maxX + BOX_MARGIN, minZ: minZ - BOX_MARGIN, maxZ: maxZ + BOX_MARGIN }
 }
 
+const inBox = (p: Point, b: Box): boolean => p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ
 const boxesMeet = (a: Box, b: Box): boolean => a.minX <= b.maxX && b.minX <= a.maxX && a.minZ <= b.maxZ && b.minZ <= a.maxZ
 const shape = (poly: Point[]): Shape => ({ poly, box: boxOf(poly) })
 
@@ -43,29 +44,72 @@ export function footprintsOf(design: Terrain, edges: DerivedEdges): Footprints {
   return { walls: wallFootprints(design, edges).map(shape), flights: flightFootprints(edges).map(shape) }
 }
 
-/** The wall and flight conflicts of `o` (plants may stand on steps, so they only meet walls). */
-function terrainConflicts(o: GardenObject, { walls, flights }: Footprints, found: Set<Conflict>): void {
+/** An item with its solid and overall footprints built once, for many placement checks. */
+type Placed = { item: Item; solids: Shape[]; overall: Shape }
+
+const placed = (item: Item): Placed => ({
+  item,
+  solids: solidFootprints(item).map(shape),
+  overall: shape(overallFootprint(item))
+})
+
+/**
+ * A box around everything the item covers, from its position and size alone (no footprint built): the
+ * width x depth rectangle, and the parasol's width-wide circle, both fit within hypot(width, depth) / 2 of the centre.
+ */
+function reachOf(i: Item): Box {
+  const r = Math.hypot(i.width, i.depth) / 2 + BOX_MARGIN
+  return { minX: i.position.x - r, maxX: i.position.x + r, minZ: i.position.z - r, maxZ: i.position.z + r }
+}
+
+/** True when any polygon of `as` overlaps any of `bs` (touching is not overlapping). */
+const shapesOverlap = (as: Shape[], bs: Shape[]): boolean =>
+  as.some((f) => bs.some((g) => boxesMeet(f.box, g.box) && polygonsOverlap(f.poly, g.poly)))
+
+/** True when the point touches any of the shapes. */
+const touchesAny = (p: Point, shapes: Shape[]): boolean =>
+  shapes.some((s) => inBox(p, s.box) && touches(p, s.poly))
+
+/** A chair tucks under a table, and a parasol pole goes through one. */
+const tucksUnder = (a: Item, b: Item): boolean => (a.type === 'chair' || a.type === 'parasol') && b.type === 'table'
+
+/** A pergola keeps every structure, another pergola too, out of its whole outline. */
+const pergolaAndStructure = (a: Item, b: Item): boolean => a.type === 'pergola' && ITEM_SPECS[b.type].group === 'structure'
+
+function placedClash(a: Placed, b: Placed): boolean {
+  if (tucksUnder(a.item, b.item) || tucksUnder(b.item, a.item)) return false
+  if (pergolaAndStructure(a.item, b.item) || pergolaAndStructure(b.item, a.item)) return shapesOverlap([a.overall], [b.overall])
+  return shapesOverlap(a.solids, b.solids)
+}
+
+/**
+ * True when items `a` and `b` may not stand where they are together: their solid footprints overlap, except a chair
+ * or parasol with a table (never a clash), and a pergola with a structure (a clash when their outlines overlap).
+ */
+export function itemsClash(a: Item, b: Item): boolean {
+  return placedClash(placed(a), placed(b))
+}
+
+/** The wall and flight conflicts of `o` (plants may stand on steps, so they only meet walls); `mine` is `o` placed. */
+function terrainConflicts(o: GardenObject, { walls, flights }: Footprints, found: Set<Conflict>, mine?: Placed): void {
   if (o.kind === 'plant') {
     const at = boxOf([o.position])
     if (walls.some((w) => boxesMeet(at, w.box) && touches(o.position, w.poly))) found.add('wall')
     return
   }
-  const solids = solidFootprints(o).map(shape)
-  const hits = (s: Shape) => solids.some((f) => boxesMeet(f.box, s.box) && polygonsOverlap(f.poly, s.poly))
-  if (walls.some(hits)) found.add('wall')
-  if (flights.some(hits)) found.add('flight')
+  const { solids } = mine ?? placed(o)
+  if (shapesOverlap(solids, walls)) found.add('wall')
+  if (shapesOverlap(solids, flights)) found.add('flight')
 }
 
-/** True when a plant centre at `p` stands on one of the item's solid parts. */
-const plantOnItem = (p: Point, i: Item): boolean => solidFootprints(i).some((f) => touches(p, f))
-
-/** The first other item that `o` overlaps (a plant by its centre, an item by its solid parts), if any. */
-function overlappedItem(others: GardenObject[], o: GardenObject): Item | undefined {
-  if (o.kind === 'plant') return others.find((x): x is Item => x.kind === 'item' && plantOnItem(o.position, x))
-  const mine = solidFootprints(o)
-  return others.find(
-    (x): x is Item => x.kind === 'item' && solidFootprints(x).some((g) => mine.some((f) => polygonsOverlap(f, g)))
-  )
+/** The first other item that `o` overlaps (a plant by its centre on solid parts, an item by itemsClash), if any. */
+function overlappedItem(others: GardenObject[], o: GardenObject, mine?: Placed): Item | undefined {
+  if (o.kind === 'plant') {
+    const p = o.position
+    return others.find((x): x is Item => x.kind === 'item' && inBox(p, reachOf(x)) && touchesAny(p, placed(x).solids))
+  }
+  const me = mine ?? placed(o)
+  return others.find((x): x is Item => x.kind === 'item' && boxesMeet(me.overall.box, reachOf(x)) && placedClash(me, placed(x)))
 }
 
 /** The type of the item `o` would overlap where it stands, for the conflict message. `ignoreId` skips the moved object. */
@@ -89,16 +133,16 @@ export function conflicts(
 ): Conflict[] {
   const found = new Set<Conflict>()
   const others = design.objects.filter((x) => x.id !== ignoreId)
-  terrainConflicts(o, footprints, found)
+  const mine = o.kind === 'item' ? placed(o) : undefined
+  terrainConflicts(o, footprints, found, mine)
 
-  if (o.kind === 'plant') {
+  if (mine === undefined) {
     if (pointInPolygon(o.position, design.boundary) !== 'inside') found.add('outside-plot')
   } else {
-    if (!polygonWithin(overallFootprint(o), design.boundary)) found.add('outside-plot')
-    const solids = solidFootprints(o)
-    if (others.some((x) => x.kind === 'plant' && solids.some((f) => touches(x.position, f)))) found.add('plant')
+    if (!polygonWithin(mine.overall.poly, design.boundary)) found.add('outside-plot')
+    if (others.some((x) => x.kind === 'plant' && touchesAny(x.position, mine.solids))) found.add('plant')
   }
-  if (overlappedItem(others, o) !== undefined) found.add('item')
+  if (overlappedItem(others, o, mine) !== undefined) found.add('item')
   return ORDER.filter((c) => found.has(c))
 }
 
@@ -130,7 +174,12 @@ export function objectsOutside(boundary: Point[], objects: GardenObject[]): Gard
   )
 }
 
-/** The refusal notice for `c`; an 'item' conflict names the overlapped item's type when it is given. */
+/**
+ * The refusal notice for `c`; an 'item' conflict names the overlapped item's type, so it must be passed
+ * (`conflictMessage('item')` is a type error). Pass overlappedItemType(...) whenever `c` may be 'item'.
+ */
+export function conflictMessage(c: Exclude<Conflict, 'item'>): string
+export function conflictMessage(c: Conflict, itemType: ItemType | undefined): string
 export function conflictMessage(c: Conflict, itemType?: ItemType): string {
   switch (c) {
     case 'outside-plot':
@@ -140,6 +189,7 @@ export function conflictMessage(c: Conflict, itemType?: ItemType): string {
     case 'flight':
       return 'That spot is on a flight of steps.'
     case 'item':
+      // overlappedItemType names the item whenever conflicts() finds 'item' (both use overlappedItem); the fallback is defensive
       return itemType === undefined ? 'That spot overlaps an item.' : `That spot overlaps a ${ITEM_SPECS[itemType].label.toLowerCase()}.`
     case 'plant':
       return 'That spot is on a plant.'

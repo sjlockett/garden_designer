@@ -3,7 +3,7 @@ import { pointInPolygon, type Point } from '../plot/geometry'
 import { deriveEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
 import { box, FLIGHT, fixtureDesign, patio, terrace } from './fixtures'
-import { newItem } from '../objects/items'
+import { itemCorners, newItem } from '../objects/items'
 import { obstacleGrid, overlaps, walkObstacles } from './obstacles'
 import { walkStart } from './start'
 
@@ -76,5 +76,14 @@ describe('walkStart', () => {
     const { start, obstacles } = startOf(d)
     expect(overlaps(start.position, obstacles)).toBe(false)
     expect(start.position.z).toBeGreaterThan(-3.5)
+  })
+
+  it('start point inside a shed is blocked', () => {
+    // A 4 x 4.8 m shed covering the whole line out of the door (z -3.9 .. 0.9): its inside touches no segment.
+    const shed = { ...newItem('shed', 's1', 1, { x: 0, z: -1.5 }), width: 4, depth: 4.8 }
+    const d = { ...fixtureDesign([]), objects: [shed] }
+    const { start, obstacles } = startOf(d)
+    expect(pointInPolygon(start.position, itemCorners(shed))).toBe('outside')
+    expect(overlaps(start.position, obstacles)).toBe(false)
   })
 })

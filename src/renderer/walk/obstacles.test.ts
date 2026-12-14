@@ -60,6 +60,36 @@ describe('walkObstacles', () => {
     expect(overlaps({ x: 0, z: 0.6 }, o)).toBe(false)
   })
 
+  it('pergola contributes only its 4 post squares (16 segments)', () => {
+    const d = { ...fixtureDesign([]), objects: [newItem('pergola', 'g1', 1, { x: 0, z: 0 })] }
+    const segs = segmentsOf(d)
+    expect(segs).toHaveLength(4 + 16)
+    const o = obstacleGrid(segs)
+    expect(overlaps({ x: 0, z: 0 }, o)).toBe(false) // under the beams
+    expect(overlaps({ x: 1.44, z: 1.44 }, o)).toBe(true) // at a post
+    expect(overlaps({ x: 1.44, z: 0 }, o)).toBe(false) // between two posts
+  })
+
+  it('parasol contributes its pole square only', () => {
+    const d = { ...fixtureDesign([]), objects: [newItem('parasol', 'u1', 1, { x: 0, z: 0 })] }
+    const segs = segmentsOf(d)
+    expect(segs).toHaveLength(8)
+    const xs = segs.slice(4).flatMap((s) => [s.a.x, s.b.x])
+    expect(Math.max(...xs)).toBeCloseTo(0.15, 9)
+    expect(Math.min(...xs)).toBeCloseTo(-0.15, 9)
+    expect(overlaps({ x: 1, z: 0 }, obstacleGrid(segs))).toBe(false) // under the canopy
+  })
+
+  it('shed contributes its 4 sides', () => {
+    const d = { ...fixtureDesign([]), objects: [newItem('shed', 's1', 1, { x: 0, z: 0 })] }
+    const segs = segmentsOf(d)
+    expect(segs).toHaveLength(8)
+    const xs = segs.slice(4).flatMap((s) => [s.a.x, s.b.x])
+    const zs = segs.slice(4).flatMap((s) => [s.a.z, s.b.z])
+    expect(Math.max(...xs)).toBeCloseTo(1.2, 9)
+    expect(Math.max(...zs)).toBeCloseTo(0.9, 9)
+  })
+
   it('a 0.6 m plant adds a 12-gon of 0.7 x crown radius; a 0.59 m plant adds nothing', () => {
     const tall = {
       ...newPlant('p1', 1, { x: 0, z: 0 }),

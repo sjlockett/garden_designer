@@ -3,6 +3,7 @@ import { edgeLengths, polygonArea, rectangle } from '../plot/geometry'
 import { terracesOutside } from '../terrain/terraces'
 import { deriveEdges } from '../terrain/edges'
 import { objectsInTheWay } from '../objects/placement'
+import { defaultHouse } from '../house/house'
 import { designOf, initialPlotState, usePlotStore, type OrbitPose } from './plotStore'
 
 const store = () => usePlotStore.getState()
@@ -1181,9 +1182,12 @@ describe('loadDesign', () => {
     return {
       ...designOf(initialPlotState()),
       boundary,
-      house: { ...initialPlotState().house },
+      house: (() => {
+        const h = defaultHouse(boundary)
+        return { ...h, openings: h.openings.map((o) => (o.id === 'win-1' ? { ...o, id: 'w800' } : o)) }
+      })(),
       terraces: [
-        { id: 't7', name: 'Terrace 7', outline: [{ x: 8, z: 4 }, { x: 10, z: 4 }, { x: 10, z: 6 }, { x: 8, z: 6 }], height: 0.3, surface: 'lawn' as const, flights: [{ id: 'f4', edgeIndex: 0, offset: 0.2, width: 1 }] }
+        { id: 't700', name: 'Terrace 7', outline: [{ x: 8, z: 4 }, { x: 10, z: 4 }, { x: 10, z: 6 }, { x: 8, z: 6 }], height: 0.3, surface: 'lawn' as const, flights: [{ id: 'f700', edgeIndex: 0, offset: 0.2, width: 1 }] }
       ],
       objects: [
         { id: 'p900', name: 'Plant 9', kind: 'plant' as const, position: { x: 1, z: 1 }, height: 1, spread: 1 },
@@ -1224,5 +1228,15 @@ describe('loadDesign', () => {
     expect(new Set(ids).size).toBe(4)
     expect(ids).toContain('p901')
     expect(ids).toContain('b701')
+  })
+
+  it('seeds the terrace, flight and window counters too', () => {
+    store().loadDesign(loaded())
+    expect(drawTerrace([{ x: -8, z: 0 }, { x: -5, z: 0 }, { x: -5, z: 3 }, { x: -8, z: 3 }])).toBe(true)
+    expect(store().terraces.map((t) => t.id)).toContain('t701')
+    store().addFlight('t700', 1)
+    expect(store().terraces.find((t) => t.id === 't700')!.flights.map((f) => f.id)).toContain('f701')
+    expect(store().addWindow()).toBe(true)
+    expect(store().house.openings.map((o) => o.id)).toContain('w801')
   })
 })

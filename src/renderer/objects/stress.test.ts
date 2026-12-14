@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { deriveEdges } from '../terrain/edges'
 import { conflicts } from './placement'
+import { moveWalker } from '../walk/move'
+import { obstacleGrid, walkObstacles } from '../walk/obstacles'
+import { walkStart } from '../walk/start'
 import { stressDesign } from './stress'
 
 describe('stressDesign', () => {
@@ -29,13 +32,17 @@ describe('stressDesign', () => {
     }
   })
 
-  it('is deterministic and leaves the walk start clear', () => {
+  it('is deterministic', () => {
     expect(stressDesign()).toEqual(design)
-    const start = { x: 0, z: design.boundary[0].z + 0.5 }
-    const zMin = Math.min(...design.boundary.map((p) => p.z))
-    for (const o of design.objects) {
-      expect(Math.hypot(o.position.x - 0, o.position.z - (zMin + 0.5))).toBeGreaterThan(3)
-    }
-    expect(start.x).toBe(0)
+  })
+
+  it('leaves a clear lane ahead of the walk start', () => {
+    const grid = obstacleGrid(walkObstacles(design, deriveEdges(design)))
+    const { position, facing } = walkStart(design, grid)
+    const to = moveWalker(position, { x: facing.x * 2, z: facing.z * 2 }, grid)
+    expect(Math.hypot(to.x - position.x, to.z - position.z)).toBeGreaterThanOrEqual(1.9)
+    // The start is just outside the back door, not a fallback spot elsewhere in the garden.
+    expect(Math.abs(position.x)).toBeLessThan(1)
+    expect(position.z).toBeLessThan(-13)
   })
 })

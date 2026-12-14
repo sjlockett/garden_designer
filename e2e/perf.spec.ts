@@ -74,9 +74,19 @@ test('walk view holds the frame rate while walking', async () => {
   await page.keyboard.press('w')
   await expect(overlay()).toBeVisible()
   await page.waitForTimeout(500)
+  const cam = () =>
+    page.evaluate(() => {
+      const c = (window as unknown as { __gardenCamera: { x: number; y: number; z: number } }).__gardenCamera
+      return { x: c.x, z: c.z }
+    })
+  const before = await cam()
   await page.keyboard.down('ArrowUp')
   const f = await fps()
   await page.keyboard.up('ArrowUp')
+  const after = await cam()
+  const moved = Math.hypot(after.x - before.x, after.z - before.z)
+  console.log(`PERF walk moved: ${moved.toFixed(1)} m`)
+  expect(moved).toBeGreaterThan(1)
   console.log(`PERF walk: ${f.toFixed(1)} fps`)
   await page.keyboard.press('Escape')
   if (await overlay().isVisible()) {

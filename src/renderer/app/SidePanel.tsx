@@ -33,6 +33,7 @@ export function SidePanel() {
   const mode = usePlotStore((s) => s.mode)
   const walking = usePlotStore((s) => s.view === 'walk')
   const selectedObjectId = usePlotStore((s) => s.selectedObjectId)
+  const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
 
   // Starting a drawing shows the panel that explains it.
   useEffect(() => {
@@ -44,6 +45,11 @@ export function SidePanel() {
   useEffect(() => {
     if (mode === 'place' || selectedObjectId !== null) setTab('objects')
   }, [mode, selectedObjectId])
+
+  // Selecting a terrace (e.g. clicking it in the scene) shows the ground panel that edits it.
+  useEffect(() => {
+    if (selectedTerraceId !== null) setTab('ground')
+  }, [selectedTerraceId])
 
   const showTab = (next: Tab) => {
     if (next !== 'objects') usePlotStore.getState().stopPlacing()

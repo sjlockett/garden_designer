@@ -1,9 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { deriveEdges } from '../terrain/edges'
 import { plantBaseHeight } from '../objects/ground'
-import { objectsInTheWay } from '../objects/placement'
+import { inTheWayFor } from '../objects/derived'
 import type { Plant } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import {
@@ -18,8 +17,8 @@ import {
   type ObjectOverride,
   type ObjectPointerDown
 } from './objectInteraction'
-import { growCapacity, lightnessVariation, plantInstanceTransform } from './objectInstances'
-import { useDesign } from './useDesign'
+import { growCapacity, instancesToRewrite, lightnessVariation, plantInstanceTransform } from './objectInstances'
+import { useEdges, useTerrain } from './useDesign'
 
 const scratch = new Object3D()
 const colour = new Color()
@@ -29,13 +28,16 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
   /** Draw this plant at a drag preview position instead (red while the spot is invalid). */
   override?: ObjectOverride | null
 }) {
-  const design = useDesign()
+  const terrain = useTerrain()
+  const objects = usePlotStore((s) => s.objects)
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
   const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
-  const edges = useMemo(() => deriveEdges(design), [design])
-  const plants = useMemo(() => design.objects.filter((o): o is Plant => o.kind === 'plant'), [design])
-  const flagged = useMemo(() => new Set(objectsInTheWay(design, edges)), [design, edges])
+  const edges = useEdges()
+  const plants = useMemo(() => objects.filter((o): o is Plant => o.kind === 'plant'), [objects])
+  const indexOf = useMemo(() => new Map(plants.map((p, i) => [p.id, i])), [plants])
+  // Recomputed only when the terrain or the objects change (shared with the benches and the store).
+  const flagged = useMemo(() => inTheWayFor({ ...terrain, objects }), [terrain, objects])
 
   const capacity = useRef(0)
   capacity.current = growCapacity(capacity.current, plants.length)
@@ -57,15 +59,26 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
 
   const crownRef = useRef<InstancedMesh>(null)
   const stemRef = useRef<InstancedMesh>(null)
+  /** What the instances were last fully written from, and the override drawn then. */
+  const written = useRef<{ inputs: unknown[]; overrideId: string | null } | null>(null)
 
   useLayoutEffect(() => {
     const crownMesh = crownRef.current
     const stemMesh = stemRef.current
     if (crownMesh === null || stemMesh === null) return
-    plants.forEach((original, i) => {
+    const inputs = [plants, terrain, edges, flagged, selectedId, view, crownMesh, stemMesh]
+    const last = written.current
+    const unchanged = last !== null && inputs.every((x, i) => x === last.inputs[i])
+    const overrideId = override?.id ?? null
+    // A drag only changes the override: rewrite just the dragged plant (and the one dragged before, if any).
+    const rewrite = instancesToRewrite(unchanged, indexOf, last?.overrideId ?? null, overrideId)
+    written.current = { inputs: unchanged ? last.inputs : inputs, overrideId }
+
+    const writeInstance = (i: number) => {
+      const original = plants[i]
       const moved = override !== null && override.id === original.id
       const p = moved ? { ...original, position: override.position } : original
-      const { crown, stem } = plantInstanceTransform(p, plantBaseHeight(design, edges, p))
+      const { crown, stem } = plantInstanceTransform(p, plantBaseHeight(terrain, edges, p))
       scratch.rotation.set(0, 0, 0)
       scratch.position.set(crown.position.x, crown.position.y, crown.position.z)
       scratch.scale.set(crown.scale.x, crown.scale.y, crown.scale.z)
@@ -82,14 +95,19 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
       else colour.set(CROWN_COLOUR).offsetHSL(0, 0, lightnessVariation(p.id))
       crownMesh.setColorAt(i, colour)
       stemMesh.setColorAt(i, moved && !override.valid ? colour.set(INVALID_COLOUR) : colour.set(STEM_COLOUR))
-    })
+    }
+
+    if (rewrite === 'all') plants.forEach((_, i) => writeInstance(i))
+    else rewrite.forEach(writeInstance)
     for (const m of [crownMesh, stemMesh]) {
-      m.count = plants.length
       m.instanceMatrix.needsUpdate = true
       if (m.instanceColor !== null) m.instanceColor.needsUpdate = true
-      m.computeBoundingSphere()
+      if (rewrite === 'all') {
+        m.count = plants.length
+        m.computeBoundingSphere()
+      }
     }
-  }, [plants, design, edges, flagged, selectedId, view, cap, override])
+  }, [plants, indexOf, terrain, edges, flagged, selectedId, view, cap, override])
 
   const down = (e: ThreeEvent<PointerEvent>) => {
     if (e.instanceId === undefined || onObjectPointerDown === undefined) return

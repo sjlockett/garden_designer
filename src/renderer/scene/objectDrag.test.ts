@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { dragOutcome, pointerAngle, ringRotation, snapAngle } from './objectDrag'
+import { BENCH_SEAT, newBench } from '../objects/bench'
+import { benchLayout } from '../objects/ground'
+import type { Bench } from '../objects/types'
+import { deriveEdges } from '../terrain/edges'
+import { fixtureDesign, patio } from '../walk/fixtures'
+import { dragOutcome, pointerAngle, RING_LIFT, ringHeight, ringRotation, snapAngle } from './objectDrag'
 
 describe('dragOutcome', () => {
   const start = { x: 1, z: 1 }
@@ -67,5 +72,23 @@ describe('ringRotation', () => {
     expect(ringRotation(c, at(0), at(9), 0)).toBe(15)
     expect(ringRotation(c, at(0), at(-20), 0)).toBe(345)
     expect(ringRotation(c, at(350), at(20), 345)).toBe(15)
+  })
+})
+
+describe('ringHeight', () => {
+  const d = fixtureDesign([patio()])
+  const edges = deriveEdges(d)
+  const bench: Bench = { ...newBench('b1', 1, { x: 2, z: 2 }), rotation: 0 }
+  const groundUnder = (b: Bench) => benchLayout(d, edges, b).seatY - BENCH_SEAT
+
+  it('sits just above the ground under the stored bench', () => {
+    expect(ringHeight(d, edges, bench, null)).toBeCloseTo(groundUnder(bench) + RING_LIFT)
+  })
+
+  it('follows a dragged bench onto another level', () => {
+    const onPatio = { x: 2, z: -2.5 }
+    const y = ringHeight(d, edges, bench, { position: onPatio })
+    expect(y).toBeCloseTo(groundUnder({ ...bench, position: onPatio }) + RING_LIFT)
+    expect(Math.abs(y - ringHeight(d, edges, bench, null))).toBeGreaterThan(0.05)
   })
 })

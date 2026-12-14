@@ -8,7 +8,7 @@ import { formatLength } from '../units/units'
 import { isTypingTarget } from '../app/keys'
 import { heightAt } from '../terrain/height'
 import { pickSurface } from './pickSurface'
-import { useDesign } from './useDesign'
+import { useTerrain } from './useDesign'
 
 /** Pointer travel (px) above which a press is a camera drag, not a click. */
 const DRAG_THRESHOLD = 4
@@ -20,7 +20,7 @@ const TERRACE_COLOUR = '#1971c2'
 /** Click on the ground to place outline points while in draw-plot or draw-terrace mode. */
 export function DrawOutlineTool() {
   const mode = usePlotStore((s) => s.mode)
-  const design = useDesign()
+  const design = useTerrain()
   const scene = useThree((s) => s.scene)
   const colour = mode === 'draw-terrace' ? TERRACE_COLOUR : PLOT_COLOUR
   const draft = usePlotStore((s) => s.draft)

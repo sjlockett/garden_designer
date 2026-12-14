@@ -1,6 +1,6 @@
 import { pointInPolygon, polygonsOverlap, polygonWithin, type Point } from '../plot/geometry'
 import { flightFootprints, wallFootprints, type DerivedEdges } from '../terrain/edges'
-import type { Design } from '../terrain/types'
+import type { Design, Terrain } from '../terrain/types'
 import { benchCorners } from './bench'
 import type { GardenObject } from './types'
 
@@ -12,21 +12,72 @@ const MIN_OFFSET = 0.5
 
 const touches = (p: Point, poly: Point[]): boolean => pointInPolygon(p, poly) !== 'outside'
 
-/** What stops `o` standing where it is; empty means it can stay. `ignoreId` skips the object being moved. */
-export function conflicts(design: Design, edges: DerivedEdges, o: GardenObject, ignoreId?: string): Conflict[] {
+type Box = { minX: number; maxX: number; minZ: number; maxZ: number }
+/** A footprint polygon with its bounding box, so most polygons are skipped by a cheap box test. */
+type Shape = { poly: Point[]; box: Box }
+
+/** Wall and step-flight footprints of a design, built once and shared between many placement checks. */
+export type Footprints = { walls: Shape[]; flights: Shape[] }
+
+/** Boxes are grown by this much so the box test never skips a polygon the exact (tolerant) tests would hit. */
+const BOX_MARGIN = 1e-3
+
+function boxOf(pts: Point[]): Box {
+  let minX = Infinity
+  let maxX = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+  for (const p of pts) {
+    minX = Math.min(minX, p.x)
+    maxX = Math.max(maxX, p.x)
+    minZ = Math.min(minZ, p.z)
+    maxZ = Math.max(maxZ, p.z)
+  }
+  return { minX: minX - BOX_MARGIN, maxX: maxX + BOX_MARGIN, minZ: minZ - BOX_MARGIN, maxZ: maxZ + BOX_MARGIN }
+}
+
+const boxesMeet = (a: Box, b: Box): boolean => a.minX <= b.maxX && b.minX <= a.maxX && a.minZ <= b.maxZ && b.minZ <= a.maxZ
+const shape = (poly: Point[]): Shape => ({ poly, box: boxOf(poly) })
+
+export function footprintsOf(design: Terrain, edges: DerivedEdges): Footprints {
+  return { walls: wallFootprints(design, edges).map(shape), flights: flightFootprints(edges).map(shape) }
+}
+
+/** The wall and flight conflicts of `o` (plants may stand on steps, so they only meet walls). */
+function terrainConflicts(o: GardenObject, { walls, flights }: Footprints, found: Set<Conflict>): void {
+  if (o.kind === 'plant') {
+    const at = boxOf([o.position])
+    if (walls.some((w) => boxesMeet(at, w.box) && touches(o.position, w.poly))) found.add('wall')
+    return
+  }
+  const corners = benchCorners(o)
+  const box = boxOf(corners)
+  const hits = (s: Shape) => boxesMeet(box, s.box) && polygonsOverlap(corners, s.poly)
+  if (walls.some(hits)) found.add('wall')
+  if (flights.some(hits)) found.add('flight')
+}
+
+/**
+ * What stops `o` standing where it is; empty means it can stay. `ignoreId` skips the object being moved.
+ * Pass `footprints` (from footprintsOf) when checking many spots against one design, to build them once.
+ */
+export function conflicts(
+  design: Design,
+  edges: DerivedEdges,
+  o: GardenObject,
+  ignoreId?: string,
+  footprints: Footprints = footprintsOf(design, edges)
+): Conflict[] {
   const found = new Set<Conflict>()
   const others = design.objects.filter((x) => x.id !== ignoreId)
-  const walls = wallFootprints(design, edges)
+  terrainConflicts(o, footprints, found)
 
   if (o.kind === 'plant') {
     if (pointInPolygon(o.position, design.boundary) !== 'inside') found.add('outside-plot')
-    if (walls.some((w) => touches(o.position, w))) found.add('wall')
     if (others.some((x) => x.kind === 'bench' && touches(o.position, benchCorners(x)))) found.add('bench')
   } else {
     const corners = benchCorners(o)
     if (!polygonWithin(corners, design.boundary)) found.add('outside-plot')
-    if (walls.some((w) => polygonsOverlap(corners, w))) found.add('wall')
-    if (flightFootprints(edges).some((f) => polygonsOverlap(corners, f))) found.add('flight')
     if (others.some((x) => x.kind === 'bench' && polygonsOverlap(corners, benchCorners(x)))) found.add('bench')
     if (others.some((x) => x.kind === 'plant' && touches(x.position, corners))) found.add('plant')
   }
@@ -38,12 +89,18 @@ export function noWorse(before: Conflict[], after: Conflict[]): boolean {
   return after.every((c) => before.includes(c))
 }
 
-/** Ids of objects standing on a wall or step flight, e.g. after a terrace edit. */
+/**
+ * Ids of objects standing on a wall or step flight, e.g. after a terrace edit. Each object is tested against the
+ * footprints only (objects x footprints), never against the other objects.
+ */
 export function objectsInTheWay(design: Design, edges: DerivedEdges): string[] {
+  const footprints = footprintsOf(design, edges)
+  if (footprints.walls.length === 0 && footprints.flights.length === 0) return []
   return design.objects
     .filter((o) => {
-      const c = conflicts(design, edges, o, o.id)
-      return c.includes('wall') || c.includes('flight')
+      const found = new Set<Conflict>()
+      terrainConflicts(o, footprints, found)
+      return found.size > 0
     })
     .map((o) => o.id)
 }
@@ -73,9 +130,10 @@ export function conflictMessage(c: Conflict): string {
 /** The nearest conflict-free spot for a copy of `o`: first (+d, +d), then grid spots by distance, within 5 m. */
 export function duplicateSpot(design: Design, edges: DerivedEdges, o: GardenObject, snapStep: number): Point | null {
   const d = Math.max(snapStep, MIN_OFFSET)
+  const footprints = footprintsOf(design, edges)
   const free = (i: number, j: number): Point | null => {
     const position = { x: o.position.x + i * d, z: o.position.z + j * d }
-    return conflicts(design, edges, { ...o, position }).length === 0 ? position : null
+    return conflicts(design, edges, { ...o, position }, undefined, footprints).length === 0 ? position : null
   }
   const first = free(1, 1)
   if (first !== null) return first

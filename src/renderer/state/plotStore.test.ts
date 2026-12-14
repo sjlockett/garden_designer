@@ -3,6 +3,7 @@ import { edgeLengths, polygonArea, rectangle } from '../plot/geometry'
 import { terracesOutside } from '../terrain/terraces'
 import { deriveEdges } from '../terrain/edges'
 import { objectsInTheWay } from '../objects/placement'
+import { stressDesign } from '../objects/stress'
 import { defaultHouse } from '../house/house'
 import { designOf, initialPlotState, usePlotStore, type OrbitPose } from './plotStore'
 
@@ -858,6 +859,42 @@ describe('objects', () => {
     store().updateTerrace(store().terraces[0].id, { height: 0.3 })
   }
 
+  describe('one selection at a time', () => {
+    const selectPlant = () => {
+      place('plant', { x: 3, z: 3 })
+      store().selectObject(obj().id)
+      expect(store().selectedObjectId).toBe(obj().id)
+    }
+
+    it('starting a terrace drawing clears the selected object', () => {
+      selectPlant()
+      store().startTerrace()
+      expect(store().selectedObjectId).toBeNull()
+    })
+
+    it('starting a plot drawing clears the selected object', () => {
+      selectPlant()
+      store().startDrawing()
+      expect(store().selectedObjectId).toBeNull()
+    })
+
+    it('a new terrace is the only selection', () => {
+      selectPlant()
+      expect(drawTerrace([{ x: -4, z: -3 }, { x: -1, z: -3 }, { x: -1, z: -1 }, { x: -4, z: -1 }])).toBe(true)
+      expect(store().selectedTerraceId).toBe(store().terraces[0].id)
+      expect(store().selectedObjectId).toBeNull()
+    })
+
+    it('adding a terrace clears an object selection however it arose', () => {
+      place('plant', { x: 3, z: 3 })
+      store().startTerrace()
+      usePlotStore.setState({ selectedObjectId: obj().id })
+      for (const p of [{ x: -4, z: -3 }, { x: -1, z: -3 }, { x: -1, z: -1 }, { x: -4, z: -1 }]) store().drawClick(p)
+      expect(store().finishDrawing()).toBe(true)
+      expect(store().selectedObjectId).toBeNull()
+    })
+  })
+
   it('placeObject snaps and adds a plant, staying in place mode', () => {
     store().startPlacing('plant')
     expect(store().mode).toBe('place')
@@ -1238,5 +1275,24 @@ describe('loadDesign', () => {
     expect(store().terraces.find((t) => t.id === 't700')!.flights.map((f) => f.id)).toContain('f701')
     expect(store().addWindow()).toBe(true)
     expect(store().house.openings.map((o) => o.id)).toContain('w801')
+  })
+})
+
+describe('edits at stress load', () => {
+  it('moves an object and edits a terrace without freezing', () => {
+    store().loadDesign(stressDesign())
+    expect(drawTerrace([{ x: -19, z: 10 }, { x: -12, z: 10 }, { x: -12, z: 14 }, { x: -19, z: 14 }])).toBe(true)
+    const id = store().terraces[0].id
+    const plant = store().objects.find((o) => o.kind === 'plant')!
+    const time = (fn: () => void): number => {
+      const t0 = performance.now()
+      fn()
+      return performance.now() - t0
+    }
+    const move = time(() => expect(store().moveObject(plant.id, { x: plant.position.x, z: plant.position.z }, { snap: false })).toBe(true))
+    const terrace = time(() => store().updateTerrace(id, { height: 0.6 }))
+    console.log(`stress store edits: moveObject ${move.toFixed(1)} ms, updateTerrace ${terrace.toFixed(1)} ms`)
+    expect(move).toBeLessThan(100)
+    expect(terrace).toBeLessThan(100)
   })
 })

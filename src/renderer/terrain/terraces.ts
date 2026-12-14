@@ -1,9 +1,9 @@
 import { EPS, edgeFrame, isSimplePolygon, polygonWithin, polygonsOverlap, type Point } from '../plot/geometry'
-import type { Design, Terrace } from './types'
+import type { Terrain, Terrace } from './types'
 
 export type TerraceError = 'invalid-shape' | 'outside-plot' | 'overlaps'
 
-export function terraceError(design: Design, outline: Point[], ignoreId?: string): TerraceError | null {
+export function terraceError(design: Terrain, outline: Point[], ignoreId?: string): TerraceError | null {
   if (!isSimplePolygon(outline)) return 'invalid-shape'
   if (!polygonWithin(outline, design.boundary)) return 'outside-plot'
   if (design.terraces.some((t) => t.id !== ignoreId && polygonsOverlap(outline, t.outline))) return 'overlaps'
@@ -29,7 +29,7 @@ function touchesEdge(boundary: Point[], edgeIndex: number, outline: Point[]): bo
   })
 }
 
-export function newTerrace(design: Design, outline: Point[], id: string): Terrace {
+export function newTerrace(design: Terrain, outline: Point[], id: string): Terrace {
   const edge = design.house.edgeIndex
   const touchesHouse = touchesEdge(design.boundary, edge, outline)
   const patioTaken = design.terraces.some((t) => touchesEdge(design.boundary, edge, t.outline))

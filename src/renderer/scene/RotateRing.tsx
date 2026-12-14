@@ -2,15 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DoubleSide, Plane, RingGeometry, Vector3, type Mesh, type Ray } from 'three'
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import type { Point } from '../plot/geometry'
-import { benchAlong, BENCH_SEAT } from '../objects/bench'
-import { benchLayout } from '../objects/ground'
-import { conflicts, noWorse } from '../objects/placement'
+import { benchAlong } from '../objects/bench'
+import { edgesFor } from '../objects/derived'
+import { conflicts, footprintsOf, noWorse } from '../objects/placement'
 import type { Bench } from '../objects/types'
 import { designOf, usePlotStore } from '../state/plotStore'
-import { deriveEdges } from '../terrain/edges'
-import { DRAG_THRESHOLD_PX, ringRotation } from './objectDrag'
+import { DRAG_THRESHOLD_PX, ringHeight, ringRotation } from './objectDrag'
 import { rayFromPointer, startPointerSession, type Controls, type ObjectOverride } from './objectInteraction'
-import { useDesign } from './useDesign'
+import { useEdges, useTerrain } from './useDesign'
 
 const RING_COLOUR = '#f28c28'
 const RING_ACTIVE = '#d9480f'
@@ -19,7 +18,6 @@ const RING_GAP = 0.3
 /** Ring band width and knob radius as a fraction of camera distance (perspective) or visible width (orthographic). */
 const WIDTH_FACTOR = 0.012
 const MIN_WIDTH = 0.06
-const LIFT = 0.03
 
 /** A flat band of width `width` centred on `radius`, in the XY plane (rotated flat by the mesh). */
 function ringGeometry(radius: number, width: number): RingGeometry {
@@ -48,7 +46,8 @@ function Ring({ bench, override, onPreview }: {
   override: ObjectOverride | null
   onPreview: (o: ObjectOverride | null) => void
 }) {
-  const design = useDesign()
+  const terrain = useTerrain()
+  const edges = useEdges()
   const gl = useThree((s) => s.gl)
   const get = useThree((s) => s.get)
   const size = useThree((s) => s.size)
@@ -61,7 +60,11 @@ function Ring({ bench, override, onPreview }: {
   const centre: Point = override?.position ?? bench.position
   const rotation = override?.rotation ?? bench.rotation
   const radius = bench.length / 2 + RING_GAP
-  const y = useMemo(() => benchLayout(design, deriveEdges(design), bench).seatY - BENCH_SEAT + LIFT, [design, bench])
+  // At the preview position during a drag, so the ring follows the bench across terrace levels.
+  const y = useMemo(
+    () => ringHeight(terrain, edges, bench, override === null ? null : { position: centre, rotation }),
+    [terrain, edges, bench, override === null, centre.x, centre.z, rotation]
+  )
   const along = benchAlong({ ...bench, rotation })
 
   const geometry = useMemo(() => ringGeometry(radius, width), [radius, width])
@@ -97,8 +100,9 @@ function Ring({ bench, override, onPreview }: {
     if (press === null) return
     const s = usePlotStore.getState()
     const design = designOf(s)
-    const edges = deriveEdges(design)
-    const before = conflicts(design, edges, bench, bench.id)
+    const edges = edgesFor(design)
+    const footprints = footprintsOf(design, edges)
+    const before = conflicts(design, edges, bench, bench.id, footprints)
     let current = bench.rotation
     let shown = false
 
@@ -112,7 +116,7 @@ function Ring({ bench, override, onPreview }: {
         if (shown && next === current) return
         current = next
         shown = true
-        const valid = noWorse(before, conflicts(design, edges, { ...bench, rotation: current }, bench.id))
+        const valid = noWorse(before, conflicts(design, edges, { ...bench, rotation: current }, bench.id, footprints))
         onPreview({ id: bench.id, position: bench.position, rotation: current, valid })
       },
       end(how, movedPx) {

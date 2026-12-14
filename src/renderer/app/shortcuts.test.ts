@@ -121,9 +121,26 @@ describe('handleShortcut', () => {
     expect(handleShortcut(key('Escape'), store())).toBe(false)
     usePlotStore.setState({ dragging: false, pendingBoundary: { boundary: [], removes: [] } })
     expect(handleShortcut(key('Escape'), store())).toBe(false)
-    usePlotStore.setState({ pendingBoundary: null })
-    store().startDrawing()
+    usePlotStore.setState({ pendingBoundary: null, mode: 'draw-plot' })
     expect(handleShortcut(key('Escape'), store())).toBe(false)
     expect(store().selectedObjectId).not.toBeNull()
+  })
+
+  it('Delete, Backspace and Ctrl+D wait while a boundary is being confirmed, a drag is on or a drawing is open', () => {
+    placePlant(1, 1)
+    const id = store().objects[0].id
+    const blockers = [
+      { pendingBoundary: { boundary: [], removes: [] } },
+      { dragging: true },
+      { mode: 'draw-plot' as const },
+      { mode: 'draw-terrace' as const }
+    ]
+    for (const blocker of blockers) {
+      usePlotStore.setState({ ...initialPlotState(), objects: store().objects, selectedObjectId: id, ...blocker })
+      for (const e of [key('Delete'), key('Backspace'), key('d', { ctrlKey: true })]) {
+        expect(handleShortcut(e, store()), `${e.key} with ${JSON.stringify(blocker)}`).toBe(false)
+      }
+      expect(store().objects).toHaveLength(1)
+    }
   })
 })

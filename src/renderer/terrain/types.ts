@@ -37,3 +37,5 @@ export type Design = {
   house: House
   objects: GardenObject[]
 }
+/** Everything in a design but the objects: what ground, walls, steps and the house are built from. */
+export type Terrain = Omit<Design, 'objects'>

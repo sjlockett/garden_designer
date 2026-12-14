@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { polygonsOverlap, rectangle } from '../plot/geometry'
 import { deriveEdges } from '../terrain/edges'
-import { FLIGHT, fixtureDesign, patio } from '../walk/fixtures'
+import { box, FLIGHT, fixtureDesign, patio, terrace } from '../walk/fixtures'
 import { benchCorners, newBench } from './bench'
 import { newPlant } from './plant'
 import { conflictMessage, conflicts, duplicateSpot, noWorse, objectsInTheWay, objectsOutside } from './placement'
 import type { Bench, GardenObject, Plant } from './types'
+import { stressDesign } from './stress'
 
 const plantAt = (x: number, z: number, id = 'p1'): Plant => newPlant(id, 1, { x, z })
 const benchAt = (x: number, z: number, id = 'b1', rotation = 0): Bench => ({ ...newBench(id, 1, { x, z }), rotation })
@@ -168,5 +169,42 @@ describe('conflictMessage copy', () => {
     expect(conflictMessage('flight')).toBe('That spot is on a flight of steps.')
     expect(conflictMessage('bench')).toBe('That spot overlaps a bench.')
     expect(conflictMessage('plant')).toBe('That spot is on a plant.')
+  })
+})
+
+describe('objectsInTheWay at stress load', () => {
+  it('checks 2,300 objects against walls and steps in well under a frame budget', () => {
+    // Two terraces with steps among the stress objects, so every object is really tested.
+    const terraces = [
+      terrace('t1', box(-19, -14, -1, -2), 0.6, [{ id: 'f1', edgeIndex: 2, offset: 4, width: 1.2 }]),
+      terrace('t2', box(1, 2, 19, 14), -0.6, [{ id: 'f2', edgeIndex: 0, offset: 6, width: 1.2 }])
+    ]
+    const d = { ...stressDesign(), terraces }
+    const edges = deriveEdges(d)
+    objectsInTheWay(d, edges) // warm up the JIT
+    const t0 = performance.now()
+    const ids = objectsInTheWay(d, edges)
+    const ms = performance.now() - t0
+    console.log(`objectsInTheWay(stressDesign()): ${ms.toFixed(1)} ms`)
+    expect(ids.length).toBeGreaterThan(0)
+    expect(ms).toBeLessThan(50)
+  })
+
+  it('matches the per-object conflicts on a terraced design', () => {
+    const objects: GardenObject[] = []
+    for (let x = -4.5; x <= 4.5; x += 0.5) {
+      for (let z = -3.5; z <= 3.5; z += 0.5) objects.push(plantAt(x, z, `p${objects.length}`))
+    }
+    objects.push(benchAt(2, -1.1, 'b1'), benchAt(-3, 2, 'b2', 45))
+    const d = withObjects([patio([FLIGHT])], objects)
+    const edges = deriveEdges(d)
+    const expected = d.objects
+      .filter((o) => {
+        const c = conflicts(d, edges, o, o.id)
+        return c.includes('wall') || c.includes('flight')
+      })
+      .map((o) => o.id)
+    expect(expected.length).toBeGreaterThan(0)
+    expect(objectsInTheWay(d, edges)).toEqual(expected)
   })
 })

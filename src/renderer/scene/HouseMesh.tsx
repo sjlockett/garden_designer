@@ -2,7 +2,7 @@ import { houseWall } from '../house/house'
 import { heightAt } from '../terrain/height'
 import type { Opening } from '../terrain/types'
 import { FRAME_PROUD, PANEL_PROUD, openingPanelCentres } from './houseLayout'
-import { useDesign } from './useDesign'
+import { useTerrain } from './useDesign'
 
 const HOUSE_COLOUR = '#e9e4da'
 const OPENING_COLOUR = '#3b4048'
@@ -37,7 +37,7 @@ function OpeningPanel({ opening, centre, zSign, rotationY }: PanelProps) {
 
 /** The house: a box standing on its wall line, extending outward, with door and window panels. */
 export function HouseMesh() {
-  const design = useDesign()
+  const design = useTerrain()
   const { house, boundary } = design
   const { left, right, along, outward } = houseWall(boundary, house)
 

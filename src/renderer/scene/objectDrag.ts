@@ -1,4 +1,9 @@
 import type { Point } from '../plot/geometry'
+import { BENCH_SEAT } from '../objects/bench'
+import { benchLayout } from '../objects/ground'
+import type { Bench } from '../objects/types'
+import type { DerivedEdges } from '../terrain/edges'
+import type { Terrain } from '../terrain/types'
 
 /** Pointer travel (px) below which a press on an object is just a select. */
 export const DRAG_THRESHOLD_PX = 4
@@ -32,4 +37,21 @@ export function pointerAngle(centre: Point, p: Point): number {
 /** The bench rotation while dragging the ring: the start rotation turned by the pointer's turn about the centre, snapped. */
 export function ringRotation(centre: Point, press: Point, current: Point, startRotation: number): number {
   return snapAngle(startRotation + pointerAngle(centre, current) - pointerAngle(centre, press))
+}
+
+/** The rotate ring floats this far above the ground under the bench. */
+export const RING_LIFT = 0.03
+
+/**
+ * Height of the rotate ring around `bench`: just above the ground under it, at the drag or rotate preview when there
+ * is one, so the ring follows a bench dragged onto another terrace level.
+ */
+export function ringHeight(
+  terrain: Terrain,
+  edges: DerivedEdges,
+  bench: Bench,
+  preview: { position: Point; rotation?: number } | null
+): number {
+  const shown = preview === null ? bench : { ...bench, position: preview.position, rotation: preview.rotation ?? bench.rotation }
+  return benchLayout(terrain, edges, shown).seatY - BENCH_SEAT + RING_LIFT
 }

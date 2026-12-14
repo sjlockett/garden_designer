@@ -1,7 +1,7 @@
 import { edgeLengths } from '../plot/geometry'
-import { useDesign } from '../scene/useDesign'
+import { useEdges, useTerrain } from '../scene/useDesign'
 import { usePlotStore } from '../state/plotStore'
-import { deriveEdges, type FlightInfo } from '../terrain/edges'
+import type { FlightInfo } from '../terrain/edges'
 import type { GroundType, Terrace } from '../terrain/types'
 import { formatLength } from '../units/units'
 import { LengthInput } from './LengthInput'
@@ -147,14 +147,14 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
 }
 
 export function GroundPanel() {
-  const design = useDesign()
+  const design = useTerrain()
+  const { walls, flights } = useEdges()
   const mode = usePlotStore((s) => s.mode)
   const selectedId = usePlotStore((s) => s.selectedTerraceId)
   const { setExistingGround, selectTerrace, startTerrace } = usePlotStore.getState()
 
   if (mode === 'draw-terrace') return <DrawingHelp />
 
-  const { walls, flights } = deriveEdges(design)
   const selected = design.terraces.find((t) => t.id === selectedId) ?? null
   const wallEdges = selected
     ? new Set(walls.filter((w) => w.terraceId === selected.id).map((w) => w.edgeIndex)).size

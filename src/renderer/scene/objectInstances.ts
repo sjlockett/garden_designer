@@ -87,3 +87,23 @@ export function benchPartTransforms(
   })
   return { slats, back, legs: legParts }
 }
+
+/**
+ * Which instances a mesh must rewrite. `inputsUnchanged` means only the drag override changed since the last write:
+ * then just the newly and the previously overridden objects (by id, via `indexOf`) are rewritten, so a drag updates
+ * only the dragged object. Otherwise everything is.
+ */
+export function instancesToRewrite(
+  inputsUnchanged: boolean,
+  indexOf: ReadonlyMap<string, number>,
+  prevOverrideId: string | null,
+  nextOverrideId: string | null
+): 'all' | number[] {
+  if (!inputsUnchanged) return 'all'
+  const out = new Set<number>()
+  for (const id of [prevOverrideId, nextOverrideId]) {
+    const i = id === null ? undefined : indexOf.get(id)
+    if (i !== undefined) out.add(i)
+  }
+  return [...out].sort((a, b) => a - b)
+}

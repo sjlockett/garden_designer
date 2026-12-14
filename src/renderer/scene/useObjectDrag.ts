@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useThree } from '@react-three/fiber'
 import { snapPoint, type Point } from '../plot/geometry'
-import { conflictMessage, conflicts, noWorse, type Conflict } from '../objects/placement'
+import { conflictMessage, conflicts, footprintsOf, noWorse, type Conflict } from '../objects/placement'
+import { edgesFor } from '../objects/derived'
 import { designOf, usePlotStore } from '../state/plotStore'
-import { deriveEdges } from '../terrain/edges'
 import { DRAG_THRESHOLD_PX, dragOutcome } from './objectDrag'
 import {
   objectsInteractive,
@@ -42,8 +42,9 @@ export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; overr
       s.selectObject(id)
 
       const design = designOf(s)
-      const edges = deriveEdges(design)
-      const before = conflicts(design, edges, o, id)
+      const edges = edgesFor(design)
+      const footprints = footprintsOf(design, edges)
+      const before = conflicts(design, edges, o, id, footprints)
       const scene = get().scene
       // Keep the grab offset, so the object doesn't jump its centre to the pointer.
       const grab = pickSurface(scene, e.ray, { x: e.point.x, z: e.point.z })
@@ -63,7 +64,7 @@ export function useObjectDrag(): { onObjectPointerDown: ObjectPointerDown; overr
           // Only re-check and redraw when the snapped spot changes.
           if (shown && next.x === current.x && next.z === current.z) return
           current = next
-          const after = conflicts(design, edges, { ...o, position: current }, id)
+          const after = conflicts(design, edges, { ...o, position: current }, id, footprints)
           found = after.filter((c) => !before.includes(c))
           valid = noWorse(before, after)
           shown = true

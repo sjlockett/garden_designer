@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react'
 import type { ThreeEvent } from '@react-three/fiber'
-import { deriveEdges, wallHigherDir, type FlightInfo, type WallRun } from '../terrain/edges'
+import { wallHigherDir, type FlightInfo, type WallRun } from '../terrain/edges'
 import type { Point } from '../plot/geometry'
-import type { Design } from '../terrain/types'
+import type { Terrain } from '../terrain/types'
 import { usePlotStore } from '../state/plotStore'
 import { buildWallGeometry } from './terrainMesh'
-import { useDesign } from './useDesign'
+import { useEdges, useTerrain } from './useDesign'
 
 const WALL_COLOUR = '#9c958a'
 const STEP_COLOUR = '#b4ada2'
@@ -16,7 +16,7 @@ function keepSelection(e: ThreeEvent<MouseEvent>): void {
   e.stopPropagation()
 }
 
-function Wall({ run, design }: { run: WallRun; design: Design }) {
+function Wall({ run, design }: { run: WallRun; design: Terrain }) {
   const geometry = useMemo(() => {
     const terrace = design.terraces.find((t) => t.id === run.terraceId)
     if (terrace === undefined) return null
@@ -70,8 +70,8 @@ function Flight({ flight }: { flight: FlightInfo }) {
 
 /** Retaining walls and step flights derived from the terraces. */
 export function WallsAndSteps() {
-  const design = useDesign()
-  const { walls, flights } = useMemo(() => deriveEdges(design), [design])
+  const design = useTerrain()
+  const { walls, flights } = useEdges()
   return (
     <group>
       {walls.map((run, i) => (

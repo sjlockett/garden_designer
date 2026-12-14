@@ -1,9 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, Color, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
-import { deriveEdges } from '../terrain/edges'
 import { benchLayout } from '../objects/ground'
-import { objectsInTheWay } from '../objects/placement'
+import { inTheWayFor } from '../objects/derived'
 import type { Bench } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import {
@@ -18,7 +17,7 @@ import {
   type ObjectPointerDown
 } from './objectInteraction'
 import { BENCH_SLAT_COUNT, benchPartTransforms, growCapacity, type BoxPart } from './objectInstances'
-import { useDesign } from './useDesign'
+import { useEdges, useTerrain } from './useDesign'
 
 const scratch = new Object3D()
 const colour = new Color()
@@ -105,19 +104,21 @@ export function BenchesMesh({ onObjectPointerDown, override = null }: {
   /** Draw this bench at a drag or rotate preview instead (red while it is invalid). */
   override?: ObjectOverride | null
 }) {
-  const design = useDesign()
+  const terrain = useTerrain()
+  const objects = usePlotStore((s) => s.objects)
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
   const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
-  const edges = useMemo(() => deriveEdges(design), [design])
-  const flagged = useMemo(() => new Set(objectsInTheWay(design, edges)), [design, edges])
+  const edges = useEdges()
+  // Recomputed only when the terrain or the objects change (shared with the plants and the store).
+  const flagged = useMemo(() => inTheWayFor({ ...terrain, objects }), [terrain, objects])
   const layoutOf = (bench: Bench): Layout => {
-    const { seatY, legs } = benchLayout(design, edges, bench)
+    const { seatY, legs } = benchLayout(terrain, edges, bench)
     return { bench, parts: benchPartTransforms(bench, seatY, legs) }
   }
   const designLayouts = useMemo<Layout[]>(
-    () => design.objects.filter((o): o is Bench => o.kind === 'bench').map(layoutOf),
-    [design, edges]
+    () => objects.filter((o): o is Bench => o.kind === 'bench').map(layoutOf),
+    [objects, terrain, edges]
   )
   // Only the previewed bench is laid out again while dragging or rotating.
   const layouts = useMemo<Layout[]>(

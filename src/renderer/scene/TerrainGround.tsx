@@ -8,7 +8,7 @@ import { heightAt } from '../terrain/height'
 import type { Terrace } from '../terrain/types'
 import { TERRAIN_SURFACE } from './pickSurface'
 import { buildGroundGeometry, buildOutsideGeometry } from './terrainMesh'
-import { useDesign } from './useDesign'
+import { useTerrain } from './useDesign'
 
 export const GROUND_COLOURS: Record<GroundType, string> = {
   lawn: '#6fa84f',
@@ -49,7 +49,7 @@ function TerraceTop({ terrace, selected }: { terrace: Terrace; selected: boolean
 
 /** The plot: sloped ground with terrace holes, terrace tops, outline, and muted land outside. */
 export function TerrainGround() {
-  const design = useDesign()
+  const design = useTerrain()
   const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
 
   const selectTerrace = usePlotStore((s) => s.selectTerrace)

@@ -6,8 +6,8 @@ import { newTerrace, terraceError, terracesOutside, type TerraceError } from '..
 import type { Bench, GardenObject, ObjectKind, Plant } from '../objects/types'
 import { newPlant, PLANT_LIMITS } from '../objects/plant'
 import { newBench, BENCH_LIMITS } from '../objects/bench'
-import { conflictMessage, conflicts, duplicateSpot, noWorse, objectsInTheWay, objectsOutside } from '../objects/placement'
-import { deriveEdges } from '../terrain/edges'
+import { conflictMessage, conflicts, duplicateSpot, footprintsOf, noWorse, objectsOutside } from '../objects/placement'
+import { edgesFor, inTheWayFor } from '../objects/derived'
 import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from './history'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
@@ -186,11 +186,14 @@ function historyBlocked(s: PlotData): boolean {
   return drawing || s.pendingBoundary !== null || s.dragging || s.view === 'walk'
 }
 
-/** The "Now in the way…" notice for objects that `after` newly puts on a wall or flight, or null. */
+/**
+ * The "Now in the way…" notice for objects that `after` newly puts on a wall or flight, or null. Both sets come from
+ * the shared cache: `before` is the current design, already computed by the scene or the previous edit.
+ */
 function inTheWayNotice(before: Design, after: Design): string | null {
   if (after.objects.length === 0) return null
-  const was = new Set(objectsInTheWay(before, deriveEdges(before)))
-  const now = new Set(objectsInTheWay(after, deriveEdges(after)).filter((id) => !was.has(id)))
+  const was = inTheWayFor(before)
+  const now = new Set([...inTheWayFor(after)].filter((id) => !was.has(id)))
   if (now.size === 0) return null
   const names = after.objects.filter((o) => now.has(o.id)).map((o) => o.name)
   return `Now in the way of a wall or steps: ${names.join(', ')}.`
@@ -298,9 +301,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     const next = current && fn(current)
     if (!current || !next) return false
     const design = designOf(s)
-    const edges = deriveEdges(design)
-    const before = conflicts(design, edges, current, id)
-    const after = conflicts(design, edges, next, id)
+    const edges = edgesFor(design)
+    const footprints = footprintsOf(design, edges)
+    const before = conflicts(design, edges, current, id, footprints)
+    const after = conflicts(design, edges, next, id, footprints)
     if (!noWorse(before, after)) {
       set({ notice: conflictMessage(after.find((c) => !before.includes(c))!) })
       return false
@@ -317,7 +321,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return false
     }
     const terrace = newTerrace(design, outline, `t${++terraceCounter}`)
-    edit({ terraces: [...get().terraces, terrace], selectedTerraceId: terrace.id, ...idle })
+    edit({ terraces: [...get().terraces, terrace], selectedTerraceId: terrace.id, selectedObjectId: null, ...idle })
     return true
   }
 
@@ -352,7 +356,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setGroundType: (groundType) => edit({ groundType }),
     setSnapStep: (snapStep) => set({ snapStep }),
 
-    startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null }),
+    startDrawing: () =>
+      set({ mode: 'draw-plot', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null, selectedObjectId: null }),
     cancelDrawing: () => set({ ...idle }),
 
     drawClick(p) {
@@ -429,7 +434,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     setNotice: (notice) => set({ notice }),
 
-    startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null }),
+    startTerrace: () =>
+      set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null, selectedObjectId: null }),
     selectTerrace: (selectedTerraceId) => set({ selectedTerraceId, selectedObjectId: null, history: endedGroup(get().history) }),
     updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
@@ -560,7 +566,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       if (s.mode !== 'place' || s.placeKind === null) return false
       const o = makeObject(s.placeKind, snapPoint(p, s.snapStep))
       const design = designOf(s)
-      const found = conflicts(design, deriveEdges(design), o)
+      const found = conflicts(design, edgesFor(design), o)
       if (found.length > 0) {
         set({ notice: conflictMessage(found[0]) })
         return false
@@ -609,7 +615,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       const o = s.objects.find((x) => x.id === id)
       if (!o) return false
       const design = designOf(s)
-      const spot = duplicateSpot(design, deriveEdges(design), o, s.snapStep)
+      const spot = duplicateSpot(design, edgesFor(design), o, s.snapStep)
       if (spot === null) {
         set({ notice: 'No free spot for the copy nearby.' })
         return false

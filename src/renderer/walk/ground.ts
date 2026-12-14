@@ -1,17 +1,17 @@
 import type { Point } from '../plot/geometry'
 import type { DerivedEdges } from '../terrain/edges'
 import { heightAt } from '../terrain/height'
-import type { Design } from '../terrain/types'
+import type { Terrain } from '../terrain/types'
 
 /** Eye height above the ground under the walker, in metres. */
 export const EYE_HEIGHT = 1.65
 /** Time constant of the eye-height easing, in seconds. */
 const EASE_TIME = 0.1
 
-export type Footprint = { centre: Point; along: Point; width: number; depth: number }
+type Footprint = { centre: Point; along: Point; width: number; depth: number }
 
 /** True when p lies in the rectangle centred on `centre`, `width` along `along` and `depth` across it. */
-export function inFootprint(p: Point, f: Footprint): boolean {
+function inFootprint(p: Point, f: Footprint): boolean {
   const dx = p.x - f.centre.x
   const dz = p.z - f.centre.z
   const u = dx * f.along.x + dz * f.along.z
@@ -20,7 +20,7 @@ export function inFootprint(p: Point, f: Footprint): boolean {
 }
 
 /** The finished ground under p: the terrain, raised to the top of any step tread or riser there. */
-export function walkGroundAt(design: Design, edges: DerivedEdges, p: Point): number {
+export function walkGroundAt(design: Terrain, edges: DerivedEdges, p: Point): number {
   let ground = heightAt(design, p)
   for (const f of edges.flights) {
     if (!f.drawn) continue

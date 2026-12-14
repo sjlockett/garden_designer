@@ -1,0 +1,40 @@
+import { deriveEdges, type DerivedEdges } from '../terrain/edges'
+import type { Design, Terrain } from '../terrain/types'
+import type { GardenObject } from './types'
+import { objectsInTheWay } from './placement'
+
+/*
+ * Shared one-entry caches for what several parts of the app derive from the current design (the scene meshes, the
+ * panels and the store's "in the way" notice). Keyed by the identity of the fields they read, which the store
+ * replaces on every change, so every consumer of one design state shares a single computation.
+ */
+
+type EdgesKey = Pick<Terrain, 'boundary' | 'existing' | 'terraces' | 'house'>
+let lastEdges: { key: EdgesKey; edges: DerivedEdges } | null = null
+
+const sameEdgesKey = (a: EdgesKey, b: EdgesKey): boolean =>
+  a.boundary === b.boundary && a.existing === b.existing && a.terraces === b.terraces && a.house === b.house
+
+/** deriveEdges(terrain), reused while the boundary, existing ground, terraces and house are unchanged. */
+export function edgesFor(terrain: Terrain): DerivedEdges {
+  if (lastEdges === null || !sameEdgesKey(lastEdges.key, terrain)) {
+    const { boundary, existing, terraces, house } = terrain
+    lastEdges = { key: { boundary, existing, terraces, house }, edges: deriveEdges(terrain) }
+  }
+  return lastEdges.edges
+}
+
+let lastInTheWay: { key: EdgesKey; objects: GardenObject[]; ids: Set<string> } | null = null
+
+/** Ids of the objects on a wall or step flight, reused until the terrain (not its ground type) or the objects change. */
+export function inTheWayFor(design: Design): Set<string> {
+  if (lastInTheWay === null || !sameEdgesKey(lastInTheWay.key, design) || lastInTheWay.objects !== design.objects) {
+    const { boundary, existing, terraces, house } = design
+    lastInTheWay = {
+      key: { boundary, existing, terraces, house },
+      objects: design.objects,
+      ids: new Set(objectsInTheWay(design, edgesFor(design)))
+    }
+  }
+  return lastInTheWay.ids
+}

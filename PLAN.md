@@ -41,7 +41,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
   - Retaining walls and steps appear where the height changes sharply.
 
   The ground mesh is rebuilt from the layers and clipped to the plot boundary. A 10 cm height grid becomes a cache, added when non-planar layers arrive (M6). Heights are measured from the back door threshold (0 cm).
-- **Performance target (proposed):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
+- **Performance target (agreed 2026-12-09):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
 
 ---
 
@@ -57,6 +57,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 - Output: visual design only (no exports, shopping lists or costs)
 - Ponds: **added to the MVP**
 - Terrain: **layers** (existing ground, terraces, later ponds) with derived heights, walls and steps, as described in section 3
+- Performance target (agreed 2026-12-09): about 2,000 plants and 300 other objects at 60 fps
 
 ### MVP (first usable version)
 1. **Plot setup:** draw an irregular polygon boundary with exact edge lengths (or start from a width × length rectangle). Ground type (lawn by default).
@@ -157,7 +158,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - End-to-end tests: `e2e/terrain.spec.ts`.
   - Design: `docs/superpowers/specs/2026-12-07-terrain-house-design.md`. Plan: `docs/superpowers/plans/2026-12-07-m2-terrain-house.md`.
   - **Must handle in later milestones:**
-    - M8 load: object ids (`t1`, `f1`, `w3`…) come from counters that are never seeded, so loading a saved design must seed them past the highest id in the file.
+    - M8 load: object ids (`t1`, `f1`, `w3`, and from M4 `p1`, `b1`…) come from counters, so loading a saved design must seed them past the highest id in the file. Since M4, `loadDesign` does this.
     - Any future "add/remove corner" tool must remap the `edgeIndex` of a terrace's flights of steps.
   - Deferred polish from review:
     - Terrace corner handles are only available in select mode.
@@ -184,6 +185,29 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
     - Clicking the view within about a second of leaving walk mode logs a harmless console error.
   - Run `GARDEN_DISPLAY=secondary npm run dev` (or the e2e tests) to open the window on a second screen.
   - Known limits (accepted in the design): a flight narrower than about 0.5 m can't be walked through, steps have open sides, there is no slope limit, and a terrace walled all round with no steps can't be reached (or left, if the door opens onto it).
+- **Milestone 4 done (2026-12-14):**
+  - Two object types: a generic plant (height and spread) and a bench (length). Place them from the new Objects tab: click Plant or Bench, then click on the ground. Each click places another, and Esc stops.
+  - Click an object to select it, and drag it to move it along the ground, snapped to the grid. A ring around a selected bench rotates it in 15° steps. The Objects tab shows exact values to type: position, rotation, height and spread, or length. There are Duplicate and Delete buttons, and Delete and Ctrl+D also work from the keyboard.
+  - Plants stand upright on slopes, terraces and steps, and benches stay level with their legs reaching the ground. Objects must stay inside the plot and off retaining walls; benches also keep off steps, other benches and plant centres. Plants may overlap each other. A spot that isn't allowed shows red and is refused with a message saying why.
+  - If a terrace or slope change puts a wall or steps through an object, the change still goes ahead. The object gets a warning tint and a message names it, and it stays editable until you move it clear. A plot change that would leave objects outside is refused, or asks first, as for terraces.
+  - Undo and redo (Ctrl+Z, Ctrl+Y, and toolbar buttons) cover every design change, including the plot, ground, terraces, steps and the house, for up to 100 steps. One drag is one step, and typing a name is one step.
+  - Walk mode: benches block you, and so do plants 0.6 m or taller (over 70% of their spread). Shorter plants don't.
+  - Speed: with 2,000 plants and 300 benches the view runs at the screen's full rate (60–165 fps measured on the development PC), and an edit takes under 10 ms. Run `npm run test:perf` to check (it opens the app with a 40 × 30 m test garden).
+  - End-to-end tests: `e2e/objects.spec.ts`; performance check: `e2e/perf.spec.ts`.
+  - Design: `docs/superpowers/specs/2026-12-10-placement-design.md`. Plan: `docs/superpowers/plans/2026-12-10-m4-placement.md`.
+  - **Must handle in later milestones:**
+    - M5: new object types each need their own footprint for placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`), and probably rotation for plants once their shapes stop being round.
+    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `b`) past the loaded ids. Use it for file load. Undo history isn't saved.
+  - Deferred polish from review:
+    - A flagged object may be moved from one wall onto another (the "no worse" rule compares kinds of conflict, not which wall or bench).
+    - The test hooks (`window.__gardenTest`, including the stress-garden loader) are present in every build.
+    - A refused placement still uses up an id number, so ids can skip (p3, then p5).
+    - Dragging or rotating a bench still redraws all 300 benches on each move (plants already redraw only the dragged one).
+    - Object names can be left empty.
+    - A typed rotation that isn't a multiple of 15° jumps to the nearest 15° when you use the ring.
+    - Releasing the mouse outside the window during a drag finishes the drag rather than cancelling it.
+    - Some end-to-end checks only count objects after undo, duplicate and delete. They don't check which object came back.
+  - Known issue (from before Milestone 4): three older end-to-end tests (in `plot.spec.ts` and `walk.spec.ts`) fail when the window opens on the second screen (`GARDEN_DISPLAY=secondary`). They pass on the main screen.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---
@@ -195,4 +219,3 @@ Decisions so far are recorded in section 4. To confirm before the milestone that
   - Option 1: buy a code-signing certificate, or use Azure Trusted Signing (a monthly fee), and sign the installer.
   - Option 2: switch Smart App Control off. It cannot be switched back on without reinstalling Windows.
   - Option 3: keep running the app through `npm run dev` / `npm run preview` on this PC.
-- **Performance target** (before M4): is about 2,000 plants and 300 objects at 60 fps the right scale for your garden?

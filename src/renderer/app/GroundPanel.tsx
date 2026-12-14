@@ -1,7 +1,7 @@
 import { edgeLengths } from '../plot/geometry'
-import { useDesign } from '../scene/useDesign'
+import { useEdges, useTerrain } from '../scene/useDesign'
 import { usePlotStore } from '../state/plotStore'
-import { deriveEdges, type FlightInfo } from '../terrain/edges'
+import type { FlightInfo } from '../terrain/edges'
 import type { GroundType, Terrace } from '../terrain/types'
 import { formatLength } from '../units/units'
 import { LengthInput } from './LengthInput'
@@ -23,7 +23,7 @@ function flightText(info: FlightInfo): string {
 }
 
 function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flights: FlightInfo[]; wallEdges: number }) {
-  const { updateTerrace, setTerraceEdgeLength, addFlight, updateFlight, removeFlight, deleteTerrace } =
+  const { updateTerrace, endGroup, setTerraceEdgeLength, addFlight, updateFlight, removeFlight, deleteTerrace } =
     usePlotStore.getState()
   const lengths = edgeLengths(terrace.outline)
 
@@ -35,7 +35,8 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
         <input
           value={terrace.name}
           data-testid="terrace-name"
-          onChange={(e) => updateTerrace(terrace.id, { name: e.target.value })}
+          onChange={(e) => updateTerrace(terrace.id, { name: e.target.value }, `terrace-name:${terrace.id}`)}
+          onBlur={endGroup}
         />
       </label>
       <label className="field">
@@ -146,14 +147,14 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
 }
 
 export function GroundPanel() {
-  const design = useDesign()
+  const design = useTerrain()
+  const { walls, flights } = useEdges()
   const mode = usePlotStore((s) => s.mode)
   const selectedId = usePlotStore((s) => s.selectedTerraceId)
   const { setExistingGround, selectTerrace, startTerrace } = usePlotStore.getState()
 
   if (mode === 'draw-terrace') return <DrawingHelp />
 
-  const { walls, flights } = deriveEdges(design)
   const selected = design.terraces.find((t) => t.id === selectedId) ?? null
   const wallEdges = selected
     ? new Set(walls.filter((w) => w.terraceId === selected.id).map((w) => w.edgeIndex)).size

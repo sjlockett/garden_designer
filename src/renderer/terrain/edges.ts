@@ -1,7 +1,7 @@
 import { distanceToSegment, edgeFrame, inwardNormal, pointInPolygon, type Point } from '../plot/geometry'
 import { houseWall } from '../house/house'
 import { heightAt, terraceAt } from './height'
-import type { Design, StepFlight, Terrace } from './types'
+import type { Terrain, StepFlight, Terrace } from './types'
 
 export type WallSample = { p: Point; bottom: number; top: number }
 export type WallRun = { terraceId: string; edgeIndex: number; samples: WallSample[]; lowerSide: 'outside' | 'inside' }
@@ -53,7 +53,7 @@ function clampFlight(f: StepFlight, length: number): { offset: number; width: nu
   return { offset: Math.min(Math.max(f.offset, 0), length - width), width }
 }
 
-function sampleAt(design: Design, t: Terrace, e: Edge, d: number, onHouse: (p: Point) => boolean): EdgeSample {
+function sampleAt(design: Terrain, t: Terrace, e: Edge, d: number, onHouse: (p: Point) => boolean): EdgeSample {
   const p = at(e, d)
   const outside = heightAt(design, p, t.id)
   const diff = t.height - outside
@@ -71,7 +71,7 @@ function sampleAt(design: Design, t: Terrace, e: Edge, d: number, onHouse: (p: P
   }
 }
 
-function deriveFlight(design: Design, t: Terrace, f: StepFlight): { info: FlightInfo; cut: Cut | null } {
+function deriveFlight(design: Terrain, t: Terrace, f: StepFlight): { info: FlightInfo; cut: Cut | null } {
   const e = terraceEdge(t, f.edgeIndex)
   const { offset, width } = clampFlight(f, e.length)
   const centre = at(e, offset + width / 2)
@@ -152,7 +152,7 @@ function cutIntervals(e: Edge, cuts: Cut[]): { from: number; to: number }[] {
   return merged
 }
 
-function deriveWalls(design: Design, t: Terrace, i: number, cuts: Cut[], house: HouseLine): WallRun[] {
+function deriveWalls(design: Terrain, t: Terrace, i: number, cuts: Cut[], house: HouseLine): WallRun[] {
   const e = terraceEdge(t, i)
   const offLine = (p: Point): number => Math.abs((p.x - e.start.x) * e.inward.x + (p.z - e.start.z) * e.inward.z)
   // Only an edge lying along the house wall loses its wall there; one that merely touches it at a corner keeps it.
@@ -193,7 +193,7 @@ function deriveWalls(design: Design, t: Terrace, i: number, cuts: Cut[], house: 
 }
 
 /** Retaining-wall runs and step flights implied by the terraces. */
-export function deriveEdges(design: Design): DerivedEdges {
+export function deriveEdges(design: Terrain): DerivedEdges {
   const house = houseWall(design.boundary, design.house)
 
   const flights: FlightInfo[] = []
@@ -217,4 +217,45 @@ export function deriveEdges(design: Design): DerivedEdges {
 export function wallHigherDir(run: WallRun, terrace: Terrace): Point {
   const inward = inwardNormal(terrace.outline, run.edgeIndex)
   return run.lowerSide === 'outside' ? inward : { x: -inward.x + 0, z: -inward.z + 0 }
+}
+
+/** One quad per consecutive sample pair of a wall run: front on the wall line, back WALL_THICKNESS towards the higher side. */
+export function wallRunFootprints(run: WallRun, terrace: Terrace): Point[][] {
+  if (run.samples.length === 0) return []
+  const h = wallHigherDir(run, terrace)
+  const front = run.samples.map((s) => s.p)
+  const back = front.map((p) => ({ x: p.x + h.x * WALL_THICKNESS, z: p.z + h.z * WALL_THICKNESS }))
+  const quads: Point[][] = []
+  for (let k = 1; k < front.length; k++) quads.push([front[k - 1], front[k], back[k], back[k - 1]])
+  return quads
+}
+
+/** Every retaining-wall footprint quad, for placement and collision. */
+export function wallFootprints(design: Terrain, edges: DerivedEdges): Point[][] {
+  return edges.walls.flatMap((run) => {
+    const terrace = design.terraces.find((t) => t.id === run.terraceId)
+    return terrace === undefined ? [] : wallRunFootprints(run, terrace)
+  })
+}
+
+function rectCorners(r: { centre: Point; along: Point; width: number; depth: number }): Point[] {
+  const across = { x: -r.along.z, z: r.along.x }
+  const w = r.width / 2
+  const d = r.depth / 2
+  const at = (u: number, v: number): Point => ({
+    x: r.centre.x + r.along.x * u + across.x * v,
+    z: r.centre.z + r.along.z * u + across.z * v
+  })
+  return [at(-w, -d), at(w, -d), at(w, d), at(-w, d)]
+}
+
+/** One rectangle per drawn tread and riser. */
+export function flightFootprints(edges: DerivedEdges): Point[][] {
+  const out: Point[][] = []
+  for (const f of edges.flights) {
+    if (!f.drawn) continue
+    for (const t of f.treads) out.push(rectCorners(t))
+    if (f.riser !== null) out.push(rectCorners(f.riser))
+  }
+  return out
 }

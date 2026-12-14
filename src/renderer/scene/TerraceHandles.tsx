@@ -77,14 +77,20 @@ export function TerraceHandles() {
     dragRef.current = d
     setDrag(d)
     if (controls) controls.enabled = d === null
+    // Undo is refused while a corner is being dragged.
+    usePlotStore.getState().setDragging(d !== null)
   }
 
-  // Never leave the camera locked: re-enable on unmount or when the selection changes mid-drag.
+  // Never leave the camera locked or undo refused: end a drag in progress on unmount or when the selection changes
+  // mid-drag. Only when this component's own drag is live, so an object drag that just took the selection keeps its
+  // locked camera and dragging flag.
   const terraceId = terrace?.id
   useEffect(() => {
     return () => {
+      if (dragRef.current === null) return
       dragRef.current = null
       if (controls) controls.enabled = true
+      usePlotStore.getState().setDragging(false)
     }
   }, [controls, terraceId])
 

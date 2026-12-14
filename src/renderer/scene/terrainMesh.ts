@@ -2,7 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'thr
 import { type Point } from '../plot/geometry'
 import { WALL_THICKNESS, type WallRun } from '../terrain/edges'
 import { existingHeightAt } from '../terrain/height'
-import type { Design } from '../terrain/types'
+import type { Terrain } from '../terrain/types'
 
 const toVector2 = (p: Point): Vector2 => new Vector2(p.x, -p.z)
 
@@ -39,7 +39,7 @@ function flatGeometry(
 }
 
 /** The plot polygon with terrace holes, triangulated, at the existing ground height, facing up. */
-export function buildGroundGeometry(design: Design): BufferGeometry {
+export function buildGroundGeometry(design: Terrain): BufferGeometry {
   return flatGeometry(design.boundary, design.terraces.map((t) => t.outline), (p) => existingHeightAt(design, p))
 }
 
@@ -92,7 +92,7 @@ export function buildWallGeometry(run: WallRun, higherDir: Point): BufferGeometr
 }
 
 /** Land outside the plot: a large square with the plot cut out, following the existing ground plane, 1 cm below it. */
-export function buildOutsideGeometry(design: Design, half = 100): BufferGeometry {
+export function buildOutsideGeometry(design: Terrain, half = 100): BufferGeometry {
   const square: Point[] = [
     { x: -half, z: -half },
     { x: half, z: -half },

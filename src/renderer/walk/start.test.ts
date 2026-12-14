@@ -3,11 +3,12 @@ import { pointInPolygon, type Point } from '../plot/geometry'
 import { deriveEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
 import { box, FLIGHT, fixtureDesign, patio, terrace } from './fixtures'
-import { overlaps, walkObstacles } from './obstacles'
+import { newBench } from '../objects/bench'
+import { obstacleGrid, overlaps, walkObstacles } from './obstacles'
 import { walkStart } from './start'
 
 const startOf = (d: Design) => {
-  const obstacles = walkObstacles(d, deriveEdges(d))
+  const obstacles = obstacleGrid(walkObstacles(d, deriveEdges(d)))
   return { start: walkStart(d, obstacles), obstacles }
 }
 
@@ -65,5 +66,15 @@ describe('walkStart', () => {
     expect(overlaps(start.position, obstacles)).toBe(false)
     expect(pointInPolygon(start.position, d.boundary)).toBe('inside')
     expect(Math.hypot(start.position.x, start.position.z + 4)).toBeLessThan(1.5)
+  })
+
+  it('avoids a bench placed at the default start spot', () => {
+    const d = {
+      ...fixtureDesign([]),
+      objects: [newBench('b1', 1, { x: 0, z: -3.5 })]
+    }
+    const { start, obstacles } = startOf(d)
+    expect(overlaps(start.position, obstacles)).toBe(false)
+    expect(start.position.z).toBeGreaterThan(-3.5)
   })
 })

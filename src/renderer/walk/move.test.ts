@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { deriveEdges } from '../terrain/edges'
 import { FLIGHT, fixtureDesign, patio } from './fixtures'
 import { moveWalker } from './move'
-import { walkObstacles } from './obstacles'
+import { newBench } from '../objects/bench'
+import { obstacleGrid, walkObstacles } from './obstacles'
 import type { Terrace } from '../terrain/types'
 
 const obstaclesFor = (terraces: Terrace[]) => {
   const d = fixtureDesign(terraces)
-  return walkObstacles(d, deriveEdges(d))
+  return obstacleGrid(walkObstacles(d, deriveEdges(d)))
 }
 
 describe('moveWalker', () => {
@@ -49,5 +50,17 @@ describe('moveWalker', () => {
 
   it('does not tunnel on one huge move', () => {
     expect(moveWalker({ x: 3, z: 1 }, { x: 0, z: -20 }, obstaclesFor([patio()])).z).toBeCloseTo(-0.75, 3)
+  })
+
+  it('is stopped by a bench and slides along it', () => {
+    const d = {
+      ...fixtureDesign([]),
+      objects: [newBench('b1', 1, { x: 0, z: 0 })]
+    }
+    const o = obstacleGrid(walkObstacles(d, deriveEdges(d)))
+    expect(moveWalker({ x: 0, z: 2 }, { x: 0, z: -3 }, o).z).toBeCloseTo(0.55, 3)
+    const slid = moveWalker({ x: 0, z: 2 }, { x: 0.5, z: -3 }, o)
+    expect(slid.z).toBeCloseTo(0.55, 3)
+    expect(slid.x).toBeCloseTo(0.5, 1)
   })
 })

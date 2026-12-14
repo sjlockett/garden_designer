@@ -4,14 +4,13 @@ import { useFrame } from '@react-three/fiber'
 import { PerspectiveCamera, PointerLockControls } from '@react-three/drei'
 import type { PointerLockControls as PointerLockControlsImpl } from 'three-stdlib'
 import { usePlotStore } from '../state/plotStore'
-import { deriveEdges } from '../terrain/edges'
 import { EYE_HEIGHT, easeHeight, walkGroundAt } from '../walk/ground'
 import { MAX_DT, walkDelta } from '../walk/input'
 import { moveWalker } from '../walk/move'
-import { walkObstacles } from '../walk/obstacles'
+import { obstacleGrid, walkObstacles } from '../walk/obstacles'
 import { walkStart } from '../walk/start'
 import { useHeldKeys } from '../walk/useHeldKeys'
-import { useDesign } from './useDesign'
+import { useDesign, useEdges } from './useDesign'
 
 /** The canvas: clicking it (re)captures the mouse for looking around. */
 export const WALK_LOCK_SELECTOR = '[data-testid="viewport"] canvas'
@@ -23,8 +22,8 @@ const look = new Vector3()
 /** First-person walking: WASD/arrows to move, the mouse to look, held to the ground and stopped by walls. */
 export function WalkRig() {
   const design = useDesign()
-  const edges = useMemo(() => deriveEdges(design), [design])
-  const obstacles = useMemo(() => walkObstacles(design, edges), [design, edges])
+  const edges = useEdges()
+  const obstacles = useMemo(() => obstacleGrid(walkObstacles(design, edges)), [design, edges])
   // Where you start is fixed for this walk; the design can't change while walking.
   const start = useMemo(() => walkStart(design, obstacles), [])
 

@@ -3,10 +3,16 @@ import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawEr
 import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
+import type { Bench, GardenObject, ObjectKind, Plant } from '../objects/types'
+import { newPlant, PLANT_LIMITS } from '../objects/plant'
+import { newBench, BENCH_LIMITS } from '../objects/bench'
+import { conflictMessage, conflicts, duplicateSpot, footprintsOf, noWorse, objectsOutside } from '../objects/placement'
+import { edgesFor, inTheWayFor } from '../objects/derived'
+import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from './history'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
 export type { GroundType }
-export type Mode = 'select' | 'draw-plot' | 'draw-terrace'
+export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'place'
 export type View = 'orbit' | 'top' | 'walk'
 /** Where the orbit camera was, saved on entering walk mode so leaving restores it. */
 export type OrbitPose = { position: [number, number, number]; target: [number, number, number] }
@@ -30,11 +36,19 @@ export type PlotData = {
   existing: ExistingGround
   terraces: Terrace[]
   house: House
+  objects: GardenObject[]
   selectedTerraceId: string | null
+  selectedObjectId: string | null
+  /** What a click adds in place mode. */
+  placeKind: ObjectKind | null
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
-  /** A new boundary waiting for confirmation because it would remove terraces (by name). */
+  /** A new boundary waiting for confirmation because it would remove terraces or objects (by name). */
   pendingBoundary: { boundary: Point[]; removes: string[] } | null
+  /** Undo and redo snapshots of the design. */
+  history: History
+  /** True while a handle drag is in progress; undo and redo wait for it to finish. */
+  dragging: boolean
 }
 
 export type PlotActions = {
@@ -51,7 +65,7 @@ export type PlotActions = {
   /** Close the outline from the current points. Returns false if they are not a valid shape. */
   finishDrawing(): boolean
   toggleView(): void
-  /** Start walking. Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
+  /** Start walking (stopping placing). Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
   enterWalk(): boolean
   leaveWalk(): void
   saveOrbitPose(pose: OrbitPose): void
@@ -67,7 +81,8 @@ export type PlotActions = {
 
   startTerrace(): void
   selectTerrace(id: string | null): void
-  updateTerrace(id: string, patch: Partial<Pick<Terrace, 'name' | 'height' | 'surface'>>): void
+  /** `group`: consecutive updates with the same key (e.g. typing a name) make one undo step. */
+  updateTerrace(id: string, patch: Partial<Pick<Terrace, 'name' | 'height' | 'surface'>>, group?: string): void
   setTerraceOutline(id: string, outline: Point[]): TerraceError | null
   setTerraceEdgeLength(id: string, index: number, length: number): boolean
   deleteTerrace(id: string): void
@@ -80,6 +95,43 @@ export type PlotActions = {
   addWindow(): boolean
   updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
   removeOpening(id: string): boolean
+
+  /** Enter place mode for `kind`. Refused while drawing, walking or confirming a boundary; clears both selections. */
+  startPlacing(kind: ObjectKind): void
+  stopPlacing(): void
+  /** Add an object of the place kind at the snapped point. Refused (false, with a notice) on a conflict; stays in place mode. */
+  placeObject(p: Point): boolean
+  selectObject(id: string | null): void
+  /**
+   * The edits below are accepted when the object gains no new conflict (an object already in the way may stay so)
+   * and its values are within limits; otherwise false, with a notice for a conflict.
+   * `snap` (default true) snaps the point; typed positions pass `{ snap: false }`.
+   */
+  moveObject(id: string, p: Point, opts?: { snap?: boolean }): boolean
+  setBenchRotation(id: string, degrees: number): boolean
+  updatePlant(id: string, patch: Partial<Pick<Plant, 'height' | 'spread'>>): boolean
+  updateBench(id: string, patch: Partial<Pick<Bench, 'length'>>): boolean
+  /** Copy the object to the nearest free spot and select the copy; false with a notice if there is none. */
+  duplicateObject(id: string): boolean
+  deleteObject(id: string): void
+  /** Rename an object; consecutive renames of the same object make one undo step. */
+  renameObject(id: string, name: string): void
+
+  /**
+   * Replace the whole design (a file load, the stress test): clears history, selections, mode, draft, notice and any
+   * pending boundary, and moves the id counters past the highest id in `d` so new objects never collide.
+   */
+  loadDesign(d: Design): void
+
+  /** Step back one design change. Refused (false) while drawing, confirming a boundary, dragging or walking. */
+  undo(): boolean
+  /** Reapply the last undone change; refused in the same situations as undo. */
+  redo(): boolean
+  canUndo(): boolean
+  canRedo(): boolean
+  setDragging(on: boolean): void
+  /** Close the current edit group (e.g. on leaving the name field) so the next edit is a new undo step. */
+  endGroup(): void
 }
 
 export type PlotStore = PlotData & PlotActions
@@ -99,34 +151,166 @@ export function initialPlotState(): PlotData {
     existing: { atHouse: -0.15, fall: 0 },
     terraces: [],
     house: defaultHouse(boundary),
+    objects: [],
     selectedTerraceId: null,
+    selectedObjectId: null,
+    placeKind: null,
     notice: null,
-    pendingBoundary: null
+    pendingBoundary: null,
+    history: emptyHistory(),
+    dragging: false
   }
 }
 
 export function designOf(s: PlotData): Design {
-  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house }
+  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, objects: s.objects }
+}
+
+const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'objects'] as const satisfies readonly (keyof Design)[]
+
+const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'objects')
+
+/** Whether applying `patch` would change any of `keys`' values (not just their identity); by default every design field. */
+function changesDesign(s: PlotData, patch: Partial<PlotData>, keys: readonly (keyof Design)[] = DESIGN_KEYS): boolean {
+  return keys.some((k) => k in patch && patch[k] !== s[k] && JSON.stringify(patch[k]) !== JSON.stringify(s[k]))
+}
+
+/** The history with its edit group closed; the same object if no group is open. */
+function endedGroup(h: History): History {
+  return h.lastGroup === null ? h : { ...h, lastGroup: null }
+}
+
+/** Undo and redo wait while a drawing, a boundary confirmation, a drag or a walk is in progress (placing is fine). */
+function historyBlocked(s: PlotData): boolean {
+  const drawing = s.mode === 'draw-plot' || s.mode === 'draw-terrace'
+  return drawing || s.pendingBoundary !== null || s.dragging || s.view === 'walk'
+}
+
+/**
+ * The "Now in the way…" notice for objects that `after` newly puts on a wall or flight, or null. Both sets come from
+ * the shared cache: `before` is the current design, already computed by the scene or the previous edit.
+ */
+function inTheWayNotice(before: Design, after: Design): string | null {
+  if (after.objects.length === 0) return null
+  const was = inTheWayFor(before)
+  const now = new Set([...inTheWayFor(after)].filter((id) => !was.has(id)))
+  if (now.size === 0) return null
+  const names = after.objects.filter((o) => now.has(o.id)).map((o) => o.name)
+  return `Now in the way of a wall or steps: ${names.join(', ')}.`
+}
+
+const inLimits = (v: number, [lo, hi]: number[]): boolean => Number.isFinite(v) && v >= lo && v <= hi
+
+/** The lowest `<prefix> n` not already used by an object. */
+function freeNumber(objects: GardenObject[], prefix: string): number {
+  const taken = new Set(objects.map((o) => o.name))
+  let n = 1
+  while (taken.has(`${prefix} ${n}`)) n++
+  return n
 }
 
 let terraceCounter = 0
 let flightCounter = 0
 let windowCounter = 2
+let plantCounter = 0
+let benchCounter = 0
+
+/** The highest number in ids of the form `<prefix><n>`, or 0. */
+function highestId(ids: string[], prefix: string): number {
+  let max = 0
+  for (const id of ids) {
+    if (!id.startsWith(prefix)) continue
+    const n = Number(id.slice(prefix.length))
+    if (Number.isInteger(n) && n > max) max = n
+  }
+  return max
+}
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  /** A successful design edit: apply it and clear any earlier refusal notice. */
-  const edit = (patch: Partial<PlotData>) => set({ ...patch, notice: null })
+  const idle = { mode: 'select', draft: null, drawError: null, placeKind: null } as const
 
-  const idle = { mode: 'select', draft: null, drawError: null } as const
+  /**
+   * A successful design edit: record an undo step if the design changes, apply it and clear any
+   * earlier refusal notice. Consecutive edits sharing a `group` key make a single step.
+   * An edit to anything but the objects that newly puts objects on a wall or flight names them in the notice instead.
+   * Do not call this per frame (e.g. during a drag): the no-op check JSON-compares every changed
+   * design field. Drags should commit once on release.
+   */
+  const edit = (patch: Partial<PlotData>, group?: string) => {
+    const s = get()
+    const changes = changesDesign(s, patch)
+    const history = changes ? record(s.history, designOf(s), group) : s.history
+    const notice = changes && changesDesign(s, patch, TERRAIN_KEYS) ? inTheWayNotice(designOf(s), designOf({ ...s, ...patch })) : null
+    set({ ...patch, history, notice })
+  }
+
+  /** Restore a design from history in a clean select mode, dropping a selection whose target vanished. */
+  const restore = (step: ReturnType<typeof undoStep>): boolean => {
+    if (!step) return false
+    const { design, history } = step
+    const { selectedTerraceId, selectedObjectId } = get()
+    set({
+      ...design,
+      history,
+      ...idle,
+      notice: null,
+      selectedTerraceId:
+        selectedTerraceId !== null && design.terraces.some((t) => t.id === selectedTerraceId) ? selectedTerraceId : null,
+      selectedObjectId:
+        selectedObjectId !== null && design.objects.some((o) => o.id === selectedObjectId) ? selectedObjectId : null
+    })
+    return true
+  }
 
   const applyBoundary = (boundary: Point[]) =>
     edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, ...idle })
 
-  /** Apply the boundary now, or park it for confirmation if it would strand terraces. */
+  /** Names of the terraces, then the objects, that `boundary` would leave outside. */
+  const strandedNames = (boundary: Point[]): string[] => {
+    const { terraces, objects } = get()
+    return [...terracesOutside(boundary, terraces), ...objectsOutside(boundary, objects)].map((x) => x.name)
+  }
+
+  /** Apply the boundary now, or park it for confirmation if it would strand terraces or objects. */
   const proposeBoundary = (next: Point[]) => {
-    const outside = terracesOutside(next, get().terraces)
-    if (outside.length === 0) applyBoundary(next)
-    else set({ pendingBoundary: { boundary: next, removes: outside.map((t) => t.name) }, ...idle })
+    const removes = strandedNames(next)
+    if (removes.length === 0) applyBoundary(next)
+    else set({ pendingBoundary: { boundary: next, removes }, ...idle })
+  }
+
+  /** A new object of `kind` at `position`, with the next id and the lowest free name number. */
+  const makeObject = (kind: ObjectKind, position: Point): GardenObject => {
+    const { objects } = get()
+    const ids = new Set(objects.map((o) => o.id))
+    if (kind === 'plant') {
+      let id: string
+      do id = `p${++plantCounter}`
+      while (ids.has(id))
+      return newPlant(id, freeNumber(objects, 'Plant'), position)
+    }
+    let id: string
+    do id = `b${++benchCounter}`
+    while (ids.has(id))
+    return newBench(id, freeNumber(objects, 'Bench'), position)
+  }
+
+  /** Replace object `id` with `fn` of it, if the result gains no new conflict. */
+  const changeObject = (id: string, fn: (o: GardenObject) => GardenObject | null): boolean => {
+    const s = get()
+    const current = s.objects.find((o) => o.id === id)
+    const next = current && fn(current)
+    if (!current || !next) return false
+    const design = designOf(s)
+    const edges = edgesFor(design)
+    const footprints = footprintsOf(design, edges)
+    const before = conflicts(design, edges, current, id, footprints)
+    const after = conflicts(design, edges, next, id, footprints)
+    if (!noWorse(before, after)) {
+      set({ notice: conflictMessage(after.find((c) => !before.includes(c))!) })
+      return false
+    }
+    edit({ objects: s.objects.map((o) => (o.id === id ? next : o)) })
+    return true
   }
 
   const addTerrace = (outline: Point[]): boolean => {
@@ -137,12 +321,12 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return false
     }
     const terrace = newTerrace(design, outline, `t${++terraceCounter}`)
-    edit({ terraces: [...get().terraces, terrace], selectedTerraceId: terrace.id, ...idle })
+    edit({ terraces: [...get().terraces, terrace], selectedTerraceId: terrace.id, selectedObjectId: null, ...idle })
     return true
   }
 
-  const mapTerrace = (id: string, fn: (t: Terrace) => Terrace) =>
-    edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) })
+  const mapTerrace = (id: string, fn: (t: Terrace) => Terrace, group?: string) =>
+    edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) }, group)
 
   return {
     ...initialPlotState(),
@@ -152,12 +336,12 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     },
 
     setEdgeLength(index, length) {
-      const { boundary, terraces, house } = get()
+      const { boundary, house } = get()
       const next = setEdgeLength(boundary, index, length)
       if (!next) return false
-      const outside = terracesOutside(next, terraces)
+      const outside = strandedNames(next)
       if (outside.length > 0) {
-        set({ notice: `Edge change refused: it would leave ${outside.map((t) => t.name).join(', ')} outside the plot.` })
+        set({ notice: `Edge change refused: it would leave ${outside.join(', ')} outside the plot.` })
         return false
       }
       const fitted = fitHouseToEdge(house, edgeLengths(next)[house.edgeIndex])
@@ -169,10 +353,11 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return true
     },
 
-    setGroundType: (groundType) => set({ groundType }),
+    setGroundType: (groundType) => edit({ groundType }),
     setSnapStep: (snapStep) => set({ snapStep }),
 
-    startDrawing: () => set({ mode: 'draw-plot', draft: startDraw(), drawError: null, pendingBoundary: null }),
+    startDrawing: () =>
+      set({ mode: 'draw-plot', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null, selectedObjectId: null }),
     cancelDrawing: () => set({ ...idle }),
 
     drawClick(p) {
@@ -209,8 +394,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     enterWalk() {
       const { mode, pendingBoundary, view } = get()
-      if (mode !== 'select' || pendingBoundary !== null || view === 'walk') return false
-      set({ walkReturnView: view, view: 'walk' })
+      if ((mode !== 'select' && mode !== 'place') || pendingBoundary !== null || view === 'walk') return false
+      set({ ...idle, walkReturnView: view, view: 'walk' })
       return true
     },
 
@@ -227,15 +412,17 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     },
 
     confirmBoundary() {
-      const { pendingBoundary, terraces, selectedTerraceId, house } = get()
+      const { pendingBoundary, terraces, objects, selectedTerraceId, selectedObjectId, house } = get()
       if (!pendingBoundary) return
       const { boundary } = pendingBoundary
-      const removed = new Set(terracesOutside(boundary, terraces).map((t) => t.id))
+      const removed = new Set([...terracesOutside(boundary, terraces), ...objectsOutside(boundary, objects)].map((x) => x.id))
       edit({
         boundary,
         house: houseForNewBoundary(boundary, house),
         terraces: terraces.filter((t) => !removed.has(t.id)),
+        objects: objects.filter((o) => !removed.has(o.id)),
         selectedTerraceId: selectedTerraceId !== null && removed.has(selectedTerraceId) ? null : selectedTerraceId,
+        selectedObjectId: selectedObjectId !== null && removed.has(selectedObjectId) ? null : selectedObjectId,
         pendingBoundary: null,
         ...idle
       })
@@ -247,9 +434,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     setNotice: (notice) => set({ notice }),
 
-    startTerrace: () => set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, pendingBoundary: null }),
-    selectTerrace: (selectedTerraceId) => set({ selectedTerraceId }),
-    updateTerrace: (id, patch) => mapTerrace(id, (t) => ({ ...t, ...patch })),
+    startTerrace: () =>
+      set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, placeKind: null, pendingBoundary: null, selectedObjectId: null }),
+    selectTerrace: (selectedTerraceId) => set({ selectedTerraceId, selectedObjectId: null, history: endedGroup(get().history) }),
+    updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
     setTerraceOutline(id, outline) {
       const terrace = get().terraces.find((t) => t.id === id)
@@ -353,6 +541,142 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       if (!opening || opening.kind === 'door') return false
       edit({ house: { ...house, openings: house.openings.filter((o) => o.id !== id) } })
       return true
-    }
+    },
+
+    startPlacing(kind) {
+      const { mode, view, pendingBoundary } = get()
+      if (mode === 'draw-plot' || mode === 'draw-terrace' || view === 'walk' || pendingBoundary !== null) return
+      set({
+        mode: 'place',
+        placeKind: kind,
+        draft: null,
+        drawError: null,
+        selectedTerraceId: null,
+        selectedObjectId: null,
+        history: endedGroup(get().history)
+      })
+    },
+
+    stopPlacing() {
+      if (get().mode === 'place') set({ ...idle })
+    },
+
+    placeObject(p) {
+      const s = get()
+      if (s.mode !== 'place' || s.placeKind === null) return false
+      const o = makeObject(s.placeKind, snapPoint(p, s.snapStep))
+      const design = designOf(s)
+      const found = conflicts(design, edgesFor(design), o)
+      if (found.length > 0) {
+        set({ notice: conflictMessage(found[0]) })
+        return false
+      }
+      edit({ objects: [...s.objects, o] })
+      return true
+    },
+
+    selectObject: (id) =>
+      set({
+        selectedObjectId: id !== null && get().objects.some((o) => o.id === id) ? id : null,
+        selectedTerraceId: null,
+        history: endedGroup(get().history)
+      }),
+
+    moveObject(id, p, opts) {
+      const position = opts?.snap === false ? { ...p } : snapPoint(p, get().snapStep)
+      if (!Number.isFinite(position.x) || !Number.isFinite(position.z)) return false
+      return changeObject(id, (o) => ({ ...o, position }))
+    },
+
+    setBenchRotation(id, degrees) {
+      if (!Number.isFinite(degrees)) return false
+      const rotation = (((degrees % 360) + 360) % 360) + 0
+      return changeObject(id, (o) => (o.kind === 'bench' ? { ...o, rotation } : null))
+    },
+
+    updatePlant(id, patch) {
+      return changeObject(id, (o) => {
+        if (o.kind !== 'plant') return null
+        const next = { ...o, ...patch }
+        return inLimits(next.height, PLANT_LIMITS.height) && inLimits(next.spread, PLANT_LIMITS.spread) ? next : null
+      })
+    },
+
+    updateBench(id, patch) {
+      return changeObject(id, (o) => {
+        if (o.kind !== 'bench') return null
+        const next = { ...o, ...patch }
+        return inLimits(next.length, BENCH_LIMITS.length) ? next : null
+      })
+    },
+
+    duplicateObject(id) {
+      const s = get()
+      const o = s.objects.find((x) => x.id === id)
+      if (!o) return false
+      const design = designOf(s)
+      const spot = duplicateSpot(design, edgesFor(design), o, s.snapStep)
+      if (spot === null) {
+        set({ notice: 'No free spot for the copy nearby.' })
+        return false
+      }
+      const fresh = makeObject(o.kind, spot)
+      const copy: GardenObject = { ...o, id: fresh.id, name: fresh.name, position: spot }
+      edit({ objects: [...s.objects, copy], selectedObjectId: copy.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
+      return true
+    },
+
+    renameObject(id, name) {
+      const { objects } = get()
+      if (!objects.some((o) => o.id === id)) return
+      edit({ objects: objects.map((o) => (o.id === id ? { ...o, name } : o)) }, `rename-object:${id}`)
+    },
+
+    deleteObject(id) {
+      const { objects, selectedObjectId } = get()
+      edit({
+        objects: objects.filter((o) => o.id !== id),
+        selectedObjectId: selectedObjectId === id ? null : selectedObjectId
+      })
+    },
+
+    loadDesign(d) {
+      terraceCounter = Math.max(terraceCounter, highestId(d.terraces.map((t) => t.id), 't'))
+      flightCounter = Math.max(flightCounter, highestId(d.terraces.flatMap((t) => t.flights.map((f) => f.id)), 'f'))
+      windowCounter = Math.max(windowCounter, highestId(d.house.openings.map((o) => o.id), 'w'))
+      plantCounter = Math.max(plantCounter, highestId(d.objects.map((o) => o.id), 'p'))
+      benchCounter = Math.max(benchCounter, highestId(d.objects.map((o) => o.id), 'b'))
+      set({
+        boundary: d.boundary,
+        groundType: d.groundType,
+        existing: d.existing,
+        terraces: d.terraces,
+        house: d.house,
+        objects: d.objects,
+        history: emptyHistory(),
+        selectedTerraceId: null,
+        selectedObjectId: null,
+        notice: null,
+        pendingBoundary: null,
+        ...idle
+      })
+    },
+
+    undo() {
+      const s = get()
+      return !historyBlocked(s) && restore(undoStep(s.history, designOf(s)))
+    },
+
+    redo() {
+      const s = get()
+      return !historyBlocked(s) && restore(redoStep(s.history, designOf(s)))
+    },
+
+    canUndo: () => !historyBlocked(get()) && get().history.past.length > 0,
+    canRedo: () => !historyBlocked(get()) && get().history.future.length > 0,
+
+    setDragging: (dragging) => set({ dragging }),
+
+    endGroup: () => set({ history: endedGroup(get().history) })
   }
 })

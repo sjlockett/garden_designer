@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { edgeLengths, polygonArea, rectangle } from '../plot/geometry'
 import { terracesOutside } from '../terrain/terraces'
+import { deriveEdges } from '../terrain/edges'
+import { objectsInTheWay } from '../objects/placement'
+import { stressDesign } from '../objects/stress'
+import { defaultHouse } from '../house/house'
 import { designOf, initialPlotState, usePlotStore, type OrbitPose } from './plotStore'
 
 const store = () => usePlotStore.getState()
@@ -197,7 +201,7 @@ describe('design state', () => {
   })
 
   it('designOf returns exactly the design keys', () => {
-    expect(Object.keys(designOf(store())).sort()).toEqual(['boundary', 'existing', 'groundType', 'house', 'terraces'])
+    expect(Object.keys(designOf(store())).sort()).toEqual(['boundary', 'existing', 'groundType', 'house', 'objects', 'terraces'])
   })
 
   it('setExistingGround merges a patch', () => {
@@ -557,5 +561,738 @@ describe('walk mode', () => {
     store().saveOrbitPose(pose)
     expect(store().takeOrbitPose()).toEqual(pose)
     expect(store().takeOrbitPose()).toBeNull()
+  })
+})
+
+describe('undo history', () => {
+  type S = ReturnType<typeof store>
+  const tid = () => store().terraces[0].id
+  const fid = () => store().terraces[0].flights[0].id
+  const withTerrace = () => {
+    drawTerrace(patio)
+  }
+  const withFlight = () => {
+    drawTerrace(patio)
+    store().addFlight(tid(), 1)
+  }
+
+  const cases: [string, (() => void) | null, (s: S) => unknown][] = [
+    ['setRectangle', null, (s) => s.setRectangle(6, 5)],
+    ['setEdgeLength', null, (s) => s.setEdgeLength(1, 7)],
+    ['setGroundType', null, (s) => s.setGroundType('gravel')],
+    ['setExistingGround', null, (s) => s.setExistingGround({ fall: 1 })],
+    [
+      'terrace draw',
+      null,
+      (s) => {
+        s.startTerrace()
+        for (const p of patio) store().drawClick(p)
+        store().finishDrawing()
+      }
+    ],
+    ['updateTerrace', withTerrace, (s) => s.updateTerrace(tid(), { height: 0.3 })],
+    ['setTerraceOutline', withTerrace, (s) => s.setTerraceOutline(tid(), patio.map((p) => ({ ...p, z: p.z + 1 })))],
+    ['setTerraceEdgeLength', withTerrace, (s) => s.setTerraceEdgeLength(tid(), 1, 2)],
+    ['deleteTerrace', withTerrace, (s) => s.deleteTerrace(tid())],
+    ['addFlight', withTerrace, (s) => s.addFlight(tid(), 1)],
+    ['updateFlight', withFlight, (s) => s.updateFlight(tid(), fid(), { offset: 0.2, width: 1 })],
+    ['removeFlight', withFlight, (s) => s.removeFlight(tid(), fid())],
+    ['setHouse', null, (s) => s.setHouse({ width: 9 })],
+    ['addWindow', () => store().removeOpening('win-2'), (s) => s.addWindow()],
+    ['updateOpening', null, (s) => s.updateOpening('win-1', { sill: 1.1, height: 1 })],
+    ['removeOpening', null, (s) => s.removeOpening('win-1')],
+    [
+      'confirmBoundary',
+      () => {
+        drawTerrace(patio)
+        store().setRectangle(4, 4)
+      },
+      (s) => s.confirmBoundary()
+    ]
+  ]
+
+  it.each(cases)('%s is undoable and redoable', (_name, setup, action) => {
+    setup?.()
+    const before = designOf(store())
+    const stepsBefore = store().history.past.length
+    action(store())
+    const after = designOf(store())
+    expect(after).not.toEqual(before)
+    expect(store().history.past).toHaveLength(stepsBefore + 1)
+    expect(store().canUndo()).toBe(true)
+    expect(store().undo()).toBe(true)
+    expect(designOf(store())).toEqual(before)
+    expect(store().canRedo()).toBe(true)
+    expect(store().redo()).toBe(true)
+    expect(designOf(store())).toEqual(after)
+    expect(store().canRedo()).toBe(false)
+  })
+
+  it('typing a terrace name is one undo step', () => {
+    drawTerrace(patio)
+    const id = tid()
+    for (const name of ['D', 'De', 'Dec', 'Deck']) store().updateTerrace(id, { name }, `terrace-name:${id}`)
+    expect(store().terraces[0].name).toBe('Deck')
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].name).toBe('Patio')
+    expect(store().undo()).toBe(true)
+    expect(store().terraces).toEqual([])
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('a different edit between keystrokes splits the name into two steps', () => {
+    drawTerrace(patio)
+    const id = tid()
+    store().updateTerrace(id, { name: 'D' }, `terrace-name:${id}`)
+    store().setGroundType('gravel')
+    store().updateTerrace(id, { name: 'De' }, `terrace-name:${id}`)
+    store().undo()
+    expect(store().terraces[0].name).toBe('D')
+    expect(store().groundType).toBe('gravel')
+  })
+
+  it('setSnapStep, selection and view changes are not undo steps', () => {
+    drawTerrace(patio)
+    usePlotStore.setState({ history: { past: [], future: [], lastGroup: null } })
+    store().setSnapStep(0.1)
+    store().selectTerrace(null)
+    store().selectTerrace(tid())
+    store().toggleView()
+    store().toggleView()
+    store().enterWalk()
+    store().leaveWalk()
+    store().saveOrbitPose({ position: [1, 2, 3], target: [0, 0, 0] })
+    store().setNotice('hi')
+    store().startDrawing()
+    store().drawClick({ x: 0, z: 0 })
+    store().cancelDrawing()
+    store().setRectangle(4, 4)
+    store().cancelBoundary()
+    store().setDragging(true)
+    store().setDragging(false)
+    store().startPlacing('plant')
+    store().placeObject({ x: 50, z: 50 })
+    store().stopPlacing()
+    store().selectObject('nothing')
+    store().selectObject(null)
+    expect(store().canUndo()).toBe(false)
+    expect(store().history.past).toEqual([])
+  })
+
+  it('an edit that changes nothing is not an undo step', () => {
+    store().setGroundType('lawn')
+    store().setExistingGround({ fall: 0 })
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('undo is refused while drawing, confirming, dragging or walking', () => {
+    drawTerrace(patio)
+    store().setGroundType('gravel')
+    store().undo()
+    const refusedBoth = () => {
+      expect(store().canUndo()).toBe(false)
+      expect(store().canRedo()).toBe(false)
+      expect(store().undo()).toBe(false)
+      expect(store().redo()).toBe(false)
+    }
+
+    store().startDrawing()
+    refusedBoth()
+    store().cancelDrawing()
+
+    store().startTerrace()
+    refusedBoth()
+    store().cancelDrawing()
+
+    store().setRectangle(4, 4)
+    refusedBoth()
+    expect(store().boundary).toEqual(rectangle(10, 8))
+    store().cancelBoundary()
+
+    store().setDragging(true)
+    refusedBoth()
+    store().setDragging(false)
+
+    store().enterWalk()
+    refusedBoth()
+    store().leaveWalk()
+
+    expect(store().groundType).toBe('lawn')
+    expect(store().terraces).toHaveLength(1)
+    expect(store().canRedo()).toBe(true)
+    expect(store().redo()).toBe(true)
+    expect(store().groundType).toBe('gravel')
+  })
+
+  it('undo clears a selection whose object no longer exists', () => {
+    drawTerrace(patio)
+    const id = tid()
+    store().updateTerrace(id, { height: 0.3 })
+    expect(store().selectedTerraceId).toBe(id)
+    store().undo()
+    expect(store().selectedTerraceId).toBe(id)
+    store().undo()
+    expect(store().terraces).toEqual([])
+    expect(store().selectedTerraceId).toBeNull()
+    store().redo()
+    expect(store().terraces).toHaveLength(1)
+    expect(store().selectedTerraceId).toBeNull()
+  })
+
+  it('redo clears a selection whose terrace it removes', () => {
+    drawTerrace(patio)
+    const id = tid()
+    store().deleteTerrace(id)
+    store().undo()
+    store().selectTerrace(id)
+    store().redo()
+    expect(store().terraces).toEqual([])
+    expect(store().selectedTerraceId).toBeNull()
+  })
+
+  it('a successful undo returns to select mode and clears the notice', () => {
+    store().setGroundType('gravel')
+    store().setNotice('Something refused.')
+    usePlotStore.setState({ drawError: 'overlaps' })
+    expect(store().undo()).toBe(true)
+    expect(store().mode).toBe('select')
+    expect(store().draft).toBeNull()
+    expect(store().drawError).toBeNull()
+    expect(store().notice).toBeNull()
+  })
+
+  it('a new edit clears redo', () => {
+    store().setGroundType('gravel')
+    store().setGroundType('soil')
+    store().undo()
+    expect(store().canRedo()).toBe(true)
+    store().setExistingGround({ fall: 0.5 })
+    expect(store().canRedo()).toBe(false)
+    expect(store().redo()).toBe(false)
+    store().undo()
+    store().undo()
+    expect(store().groundType).toBe('lawn')
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('history holds at most 100 steps', () => {
+    for (let i = 1; i <= 120; i++) store().setExistingGround({ fall: i / 100 })
+    let undone = 0
+    while (store().undo()) undone++
+    expect(undone).toBe(100)
+    expect(store().existing.fall).toBeCloseTo(0.2, 9)
+  })
+})
+
+describe('undo groups end between editing sessions', () => {
+  const second = [{ x: 1, z: 1 }, { x: 3, z: 1 }, { x: 3, z: 3 }, { x: 1, z: 3 }]
+  const rename = (id: string, names: string[]) => {
+    for (const name of names) store().updateTerrace(id, { name }, `terrace-name:${id}`)
+  }
+
+  it('two rename sessions separated by a blur (endGroup) are two undo steps', () => {
+    drawTerrace(patio)
+    const id = store().terraces[0].id
+    rename(id, ['D', 'De', 'Deck'])
+    store().endGroup()
+    rename(id, ['Deck ', 'Deck 2'])
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].name).toBe('Deck')
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].name).toBe('Patio')
+  })
+
+  it('two rename sessions separated by selecting another terrace and back are two undo steps', () => {
+    drawTerrace(patio)
+    drawTerrace(second)
+    const id = store().terraces[0].id
+    store().selectTerrace(id)
+    rename(id, ['D', 'Deck'])
+    store().selectTerrace(store().terraces[1].id)
+    store().selectTerrace(id)
+    rename(id, ['Deck 2'])
+    store().undo()
+    expect(store().terraces[0].name).toBe('Deck')
+    store().undo()
+    expect(store().terraces[0].name).toBe('Patio')
+    expect(store().terraces).toHaveLength(2)
+  })
+
+  it('a grouped edit that changes nothing does not keep the old group alive across a blur', () => {
+    drawTerrace(patio)
+    const id = store().terraces[0].id
+    rename(id, ['Deck'])
+    store().endGroup()
+    rename(id, ['Deck'])
+    expect(store().history.lastGroup).toBeNull()
+    rename(id, ['Deck 2'])
+    store().undo()
+    expect(store().terraces[0].name).toBe('Deck')
+  })
+
+  it('endGroup records no step and keeps redo', () => {
+    store().setGroundType('gravel')
+    store().undo()
+    const before = store().history
+    store().endGroup()
+    expect(store().history.past).toEqual(before.past)
+    expect(store().canRedo()).toBe(true)
+  })
+})
+
+describe('objects', () => {
+  const obj = (i = 0) => store().objects[i]
+  const place = (kind: 'plant' | 'bench', p: { x: number; z: number }) => {
+    store().startPlacing(kind)
+    const ok = store().placeObject(p)
+    store().stopPlacing()
+    return ok
+  }
+  const inTheWay = () => {
+    const d = designOf(store())
+    return objectsInTheWay(d, deriveEdges(d))
+  }
+  /** Patio raised so a wall runs along z = -1 (x -5..0), with a bench straddling it placed first. */
+  const benchThenRaise = () => {
+    drawTerrace(patio)
+    place('bench', { x: -2.5, z: -1 })
+    store().updateTerrace(store().terraces[0].id, { height: 0.3 })
+  }
+
+  describe('one selection at a time', () => {
+    const selectPlant = () => {
+      place('plant', { x: 3, z: 3 })
+      store().selectObject(obj().id)
+      expect(store().selectedObjectId).toBe(obj().id)
+    }
+
+    it('starting a terrace drawing clears the selected object', () => {
+      selectPlant()
+      store().startTerrace()
+      expect(store().selectedObjectId).toBeNull()
+    })
+
+    it('starting a plot drawing clears the selected object', () => {
+      selectPlant()
+      store().startDrawing()
+      expect(store().selectedObjectId).toBeNull()
+    })
+
+    it('a new terrace is the only selection', () => {
+      selectPlant()
+      expect(drawTerrace([{ x: -4, z: -3 }, { x: -1, z: -3 }, { x: -1, z: -1 }, { x: -4, z: -1 }])).toBe(true)
+      expect(store().selectedTerraceId).toBe(store().terraces[0].id)
+      expect(store().selectedObjectId).toBeNull()
+    })
+
+    it('adding a terrace clears an object selection however it arose', () => {
+      place('plant', { x: 3, z: 3 })
+      store().startTerrace()
+      usePlotStore.setState({ selectedObjectId: obj().id })
+      for (const p of [{ x: -4, z: -3 }, { x: -1, z: -3 }, { x: -1, z: -1 }, { x: -4, z: -1 }]) store().drawClick(p)
+      expect(store().finishDrawing()).toBe(true)
+      expect(store().selectedObjectId).toBeNull()
+    })
+  })
+
+  it('placeObject snaps and adds a plant, staying in place mode', () => {
+    store().startPlacing('plant')
+    expect(store().mode).toBe('place')
+    expect(store().placeKind).toBe('plant')
+    expect(store().placeObject({ x: 1.2, z: 2.9 })).toBe(true)
+    expect(store().objects).toHaveLength(1)
+    expect(obj()).toMatchObject({ kind: 'plant', name: 'Plant 1', position: { x: 1, z: 3 }, height: 1, spread: 0.8 })
+    expect(obj().id).toMatch(/^p\d+$/)
+    expect(store().mode).toBe('place')
+    expect(store().placeObject({ x: -2, z: 2 })).toBe(true)
+    expect(obj(1).name).toBe('Plant 2')
+    expect(obj(1).id).not.toBe(obj().id)
+    store().startPlacing('bench')
+    expect(store().placeObject({ x: 2, z: -2 })).toBe(true)
+    expect(obj(2)).toMatchObject({ kind: 'bench', name: 'Bench 1', rotation: 0, length: 1.5 })
+    expect(obj(2).id).toMatch(/^b\d+$/)
+    store().stopPlacing()
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+  })
+
+  it('placeObject outside the plot is refused with the message', () => {
+    store().startPlacing('plant')
+    expect(store().placeObject({ x: 20, z: 0 })).toBe(false)
+    expect(store().notice).toBe('That spot is outside the plot.')
+    expect(store().objects).toEqual([])
+    expect(store().mode).toBe('place')
+    expect(store().canUndo()).toBe(false)
+  })
+
+  it('placeObject does nothing outside place mode', () => {
+    expect(store().placeObject({ x: 0, z: 0 })).toBe(false)
+    expect(store().objects).toEqual([])
+  })
+
+  it('startPlacing is refused while drawing or walking and clears both selections', () => {
+    store().startDrawing()
+    store().startPlacing('plant')
+    expect(store().mode).toBe('draw-plot')
+    store().cancelDrawing()
+    store().enterWalk()
+    store().startPlacing('plant')
+    expect(store().mode).toBe('select')
+    store().leaveWalk()
+    drawTerrace(patio)
+    place('plant', { x: 3, z: 3 })
+    store().selectObject(obj().id)
+    store().startPlacing('bench')
+    expect(store().mode).toBe('place')
+    expect(store().selectedTerraceId).toBeNull()
+    expect(store().selectedObjectId).toBeNull()
+  })
+
+  it('moveObject refuses a wall and keeps the old position', () => {
+    drawTerrace(patio)
+    store().updateTerrace(store().terraces[0].id, { height: 0.3 })
+    place('plant', { x: 2, z: 2 })
+    expect(store().moveObject(obj().id, { x: -2, z: -1.1 })).toBe(false)
+    expect(store().notice).toBe('That spot is on a retaining wall.')
+    expect(obj().position).toEqual({ x: 2, z: 2 })
+    expect(store().moveObject(obj().id, { x: 3.1, z: 1.2 })).toBe(true)
+    expect(obj().position).toEqual({ x: 3, z: 1 })
+    expect(store().notice).toBeNull()
+  })
+
+  it('typed position is not snapped', () => {
+    place('plant', { x: 2, z: 2 })
+    expect(store().moveObject(obj().id, { x: 1.23, z: 2.34 }, { snap: false })).toBe(true)
+    expect(obj().position).toEqual({ x: 1.23, z: 2.34 })
+    expect(store().moveObject(obj().id, { x: 1.23, z: 2.34 })).toBe(true)
+    expect(obj().position).toEqual({ x: 1, z: 2.5 })
+  })
+
+  it('selecting an object clears the terrace selection and vice versa', () => {
+    drawTerrace(patio)
+    place('plant', { x: 3, z: 3 })
+    const tid = store().terraces[0].id
+    store().selectTerrace(tid)
+    store().selectObject(obj().id)
+    expect(store().selectedObjectId).toBe(obj().id)
+    expect(store().selectedTerraceId).toBeNull()
+    store().selectTerrace(tid)
+    expect(store().selectedTerraceId).toBe(tid)
+    expect(store().selectedObjectId).toBeNull()
+  })
+
+  it('duplicateObject places the copy at +max(snap,0.5) and selects it', () => {
+    place('plant', { x: 1, z: 1 })
+    store().updatePlant(obj().id, { height: 2 })
+    expect(store().duplicateObject(obj().id)).toBe(true)
+    expect(store().objects).toHaveLength(2)
+    expect(obj(1)).toMatchObject({ kind: 'plant', name: 'Plant 2', position: { x: 1.5, z: 1.5 }, height: 2 })
+    expect(store().selectedObjectId).toBe(obj(1).id)
+    store().setSnapStep(0.1)
+    expect(store().duplicateObject(obj().id)).toBe(true)
+    expect(obj(2).position).toEqual({ x: 1.5, z: 1.5 })
+    store().setSnapStep(1)
+    expect(store().duplicateObject(obj().id)).toBe(true)
+    expect(obj(3).position).toEqual({ x: 2, z: 2 })
+  })
+
+  it('duplicateObject with no free spot shows the failure notice', () => {
+    store().setRectangle(1, 1)
+    place('plant', { x: 0, z: 0 })
+    expect(store().duplicateObject(obj().id)).toBe(false)
+    expect(store().notice).toBe('No free spot for the copy nearby.')
+    expect(store().objects).toHaveLength(1)
+  })
+
+  it('deleteObject clears the selection', () => {
+    place('plant', { x: 1, z: 1 })
+    place('plant', { x: 2, z: 2 })
+    const [a, b] = store().objects
+    store().selectObject(a.id)
+    store().deleteObject(b.id)
+    expect(store().selectedObjectId).toBe(a.id)
+    store().deleteObject(a.id)
+    expect(store().objects).toEqual([])
+    expect(store().selectedObjectId).toBeNull()
+  })
+
+  it('edge-length edit that strands a bench is refused, naming it', () => {
+    place('bench', { x: 0, z: 3 })
+    expect(store().setEdgeLength(1, 2)).toBe(false)
+    expect(store().notice).toBe('Edge change refused: it would leave Bench 1 outside the plot.')
+    expect(store().boundary).toEqual(rectangle(10, 8))
+    drawTerrace(patio)
+    store().setEdgeLength(1, 2)
+    expect(store().notice).toBe('Edge change refused: it would leave Patio, Bench 1 outside the plot.')
+  })
+
+  it('plot redraw asks to remove objects outside and removes them in one undo step', () => {
+    place('plant', { x: 1, z: 1 })
+    place('bench', { x: -3, z: 2 })
+    place('plant', { x: 4, z: 3 })
+    const before = designOf(store())
+    store().startDrawing()
+    for (const p of [{ x: 0, z: 0 }, { x: 4.5, z: 0 }, { x: 4.5, z: 3.5 }, { x: 0, z: 3.5 }]) store().drawClick(p)
+    expect(store().finishDrawing()).toBe(true)
+    expect(store().pendingBoundary!.removes).toEqual(['Bench 1'])
+    expect(store().boundary).toEqual(rectangle(10, 8))
+    store().selectObject(obj(1).id)
+    const steps = store().history.past.length
+    store().confirmBoundary()
+    expect(store().objects.map((o) => o.name)).toEqual(['Plant 1', 'Plant 2'])
+    expect(store().selectedObjectId).toBeNull()
+    expect(store().history.past).toHaveLength(steps + 1)
+    expect(store().undo()).toBe(true)
+    expect(designOf(store())).toEqual(before)
+  })
+
+  it('confirming a boundary keeps a selected object that stays inside', () => {
+    place('plant', { x: 1, z: 1 })
+    place('bench', { x: -3, z: 2 })
+    store().selectObject(obj().id)
+    store().setRectangle(4, 4)
+    expect(store().pendingBoundary!.removes).toEqual(['Bench 1'])
+    store().confirmBoundary()
+    expect(store().selectedObjectId).toBe(obj().id)
+  })
+
+  it('terrace edit flags a bench in the way', () => {
+    benchThenRaise()
+    expect(store().terraces[0].height).toBe(0.3)
+    expect(store().notice).toBe('Now in the way of a wall or steps: Bench 1.')
+    expect(inTheWay()).toEqual([obj().id])
+    // Still in the way but not newly: the notice clears as usual.
+    store().updateTerrace(store().terraces[0].id, { height: 0.4 })
+    expect(store().notice).toBeNull()
+  })
+
+  it('names every newly flagged object in design order', () => {
+    drawTerrace(patio)
+    place('plant', { x: -4, z: -1 })
+    place('bench', { x: -2.5, z: -1 })
+    store().updateTerrace(store().terraces[0].id, { height: 0.3 })
+    expect(store().notice).toBe('Now in the way of a wall or steps: Plant 1, Bench 1.')
+  })
+
+  it('flagged bench accepts a no-worse edit and refuses a new conflict', () => {
+    store().setSnapStep(0.1)
+    benchThenRaise()
+    const id = obj().id
+    expect(store().updateBench(id, { length: 2 })).toBe(true)
+    expect(store().moveObject(id, { x: -2, z: -1 })).toBe(true)
+    expect(store().setBenchRotation(id, 5)).toBe(true)
+    expect(store().setBenchRotation(id, 0)).toBe(true)
+    place('plant', { x: -4.2, z: -0.8 })
+    expect(store().moveObject(id, { x: -3.8, z: -1 })).toBe(false)
+    expect(store().notice).toBe('That spot is on a plant.')
+    expect(obj().position).toEqual({ x: -2, z: -1 })
+    expect(store().moveObject(id, { x: 2, z: 2 })).toBe(true)
+    expect(inTheWay()).toEqual([])
+    // Once valid it must stay valid.
+    expect(store().moveObject(id, { x: -2, z: -1 })).toBe(false)
+    expect(store().notice).toBe('That spot is on a retaining wall.')
+  })
+
+  it('undoing the terrace edit clears the flag', () => {
+    benchThenRaise()
+    expect(store().undo()).toBe(true)
+    expect(store().terraces[0].height).toBe(-0.15)
+    expect(inTheWay()).toEqual([])
+    expect(store().notice).toBeNull()
+  })
+
+  it('limits are enforced: plant height 0.04 and bench length 3.1 refused', () => {
+    place('plant', { x: 1, z: 1 })
+    place('bench', { x: -2, z: 2 })
+    const [p, b] = store().objects
+    expect(store().updatePlant(p.id, { height: 0.04 })).toBe(false)
+    expect(store().updatePlant(p.id, { spread: 20.5 })).toBe(false)
+    expect(store().updatePlant(p.id, { height: NaN })).toBe(false)
+    expect(store().updateBench(b.id, { length: 3.1 })).toBe(false)
+    expect(store().updateBench(b.id, { length: 0.7 })).toBe(false)
+    expect(store().objects).toEqual([p, b])
+    expect(store().updatePlant(p.id, { height: 0.05, spread: 20 })).toBe(true)
+    expect(store().updateBench(b.id, { length: 3 })).toBe(true)
+    expect(store().updatePlant(b.id, { height: 2 })).toBe(false)
+    expect(store().updateBench(p.id, { length: 2 })).toBe(false)
+  })
+
+  it('typed rotation is kept unsnapped', () => {
+    place('bench', { x: 0, z: 0 })
+    expect(store().setBenchRotation(obj().id, 37)).toBe(true)
+    expect(obj()).toMatchObject({ rotation: 37 })
+  })
+
+  it('undo is allowed while placing and returns to select mode', () => {
+    store().startPlacing('plant')
+    store().placeObject({ x: 1, z: 1 })
+    expect(store().canUndo()).toBe(true)
+    expect(store().undo()).toBe(true)
+    expect(store().objects).toEqual([])
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+  })
+
+  it('undo clears an object selection whose object is gone', () => {
+    place('plant', { x: 1, z: 1 })
+    store().selectObject(obj().id)
+    store().updatePlant(obj().id, { height: 2 })
+    store().undo()
+    expect(store().selectedObjectId).toBe(obj().id)
+    store().undo()
+    expect(store().selectedObjectId).toBeNull()
+  })
+
+  it('startPlacing is refused while a boundary change awaits confirmation', () => {
+    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'] } })
+    store().startPlacing('plant')
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+  })
+
+  it('enterWalk while placing stops placing and walks', () => {
+    store().startPlacing('plant')
+    expect(store().enterWalk()).toBe(true)
+    expect(store().view).toBe('walk')
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+  })
+
+  it('selectObject with an unknown id clears the selection', () => {
+    place('plant', { x: 1, z: 1 })
+    store().selectObject(obj().id)
+    expect(store().selectedObjectId).toBe(obj().id)
+    store().selectObject('nope')
+    expect(store().selectedObjectId).toBeNull()
+  })
+
+  it('duplicating while placing returns to select mode with the copy selected', () => {
+    place('plant', { x: 1, z: 1 })
+    store().startPlacing('bench')
+    expect(store().duplicateObject(obj().id)).toBe(true)
+    expect(store().mode).toBe('select')
+    expect(store().placeKind).toBeNull()
+    expect(store().selectedObjectId).toBe(obj(1).id)
+  })
+
+  it('renameObject groups typing into one undo step', () => {
+    place('plant', { x: 1, z: 1 })
+    const steps = store().history.past.length
+    store().renameObject(obj().id, 'R')
+    store().renameObject(obj().id, 'Rose')
+    expect(obj().name).toBe('Rose')
+    expect(store().history.past).toHaveLength(steps + 1)
+    store().undo()
+    expect(obj().name).toBe('Plant 1')
+  })
+
+  describe('object edits are undoable', () => {
+    const cases: [string, () => void][] = [
+      ['placeObject', () => place('plant', { x: 2, z: 2 })],
+      ['moveObject', () => store().moveObject(obj().id, { x: 3, z: 3 })],
+      ['setBenchRotation', () => store().setBenchRotation(obj(1).id, 90)],
+      ['updatePlant', () => store().updatePlant(obj().id, { spread: 1.2 })],
+      ['updateBench', () => store().updateBench(obj(1).id, { length: 2 })],
+      ['duplicateObject', () => store().duplicateObject(obj().id)],
+      ['deleteObject', () => store().deleteObject(obj(1).id)]
+    ]
+    it.each(cases)('%s', (_name, action) => {
+      place('plant', { x: 1, z: 1 })
+      place('bench', { x: -2, z: 2 })
+      const before = designOf(store())
+      const steps = store().history.past.length
+      action()
+      const after = designOf(store())
+      expect(after).not.toEqual(before)
+      expect(store().history.past).toHaveLength(steps + 1)
+      expect(store().undo()).toBe(true)
+      expect(designOf(store())).toEqual(before)
+      expect(store().redo()).toBe(true)
+      expect(designOf(store())).toEqual(after)
+    })
+  })
+})
+
+describe('loadDesign', () => {
+  const loaded = () => {
+    const boundary = rectangle(30, 20)
+    return {
+      ...designOf(initialPlotState()),
+      boundary,
+      house: (() => {
+        const h = defaultHouse(boundary)
+        return { ...h, openings: h.openings.map((o) => (o.id === 'win-1' ? { ...o, id: 'w800' } : o)) }
+      })(),
+      terraces: [
+        { id: 't700', name: 'Terrace 7', outline: [{ x: 8, z: 4 }, { x: 10, z: 4 }, { x: 10, z: 6 }, { x: 8, z: 6 }], height: 0.3, surface: 'lawn' as const, flights: [{ id: 'f700', edgeIndex: 0, offset: 0.2, width: 1 }] }
+      ],
+      objects: [
+        { id: 'p900', name: 'Plant 9', kind: 'plant' as const, position: { x: 1, z: 1 }, height: 1, spread: 1 },
+        { id: 'b700', name: 'Bench 5', kind: 'bench' as const, position: { x: 5, z: 1 }, rotation: 0, length: 1.5 }
+      ]
+    }
+  }
+
+  it('replaces the design, clears history, selections and transient state', () => {
+    store().startPlacing('plant')
+    store().placeObject({ x: 0, z: 0 })
+    store().selectObject(store().objects[0].id)
+    store().setNotice('hello')
+    expect(store().canUndo()).toBe(true)
+    const d = loaded()
+    store().loadDesign(d)
+    const s = store()
+    expect(designOf(s)).toEqual(d)
+    expect(s.history.past).toHaveLength(0)
+    expect(s.history.future).toHaveLength(0)
+    expect(s.selectedObjectId).toBeNull()
+    expect(s.selectedTerraceId).toBeNull()
+    expect(s.mode).toBe('select')
+    expect(s.placeKind).toBeNull()
+    expect(s.draft).toBeNull()
+    expect(s.notice).toBeNull()
+    expect(s.pendingBoundary).toBeNull()
+    expect(s.canUndo()).toBe(false)
+  })
+
+  it('moves the id counters past the loaded ids', () => {
+    store().loadDesign(loaded())
+    store().startPlacing('plant')
+    store().placeObject({ x: -5, z: 0 })
+    store().startPlacing('bench')
+    store().placeObject({ x: -5, z: 3 })
+    const ids = store().objects.map((o) => o.id)
+    expect(new Set(ids).size).toBe(4)
+    expect(ids).toContain('p901')
+    expect(ids).toContain('b701')
+  })
+
+  it('seeds the terrace, flight and window counters too', () => {
+    store().loadDesign(loaded())
+    expect(drawTerrace([{ x: -8, z: 0 }, { x: -5, z: 0 }, { x: -5, z: 3 }, { x: -8, z: 3 }])).toBe(true)
+    expect(store().terraces.map((t) => t.id)).toContain('t701')
+    store().addFlight('t700', 1)
+    expect(store().terraces.find((t) => t.id === 't700')!.flights.map((f) => f.id)).toContain('f701')
+    expect(store().addWindow()).toBe(true)
+    expect(store().house.openings.map((o) => o.id)).toContain('w801')
+  })
+})
+
+describe('edits at stress load', () => {
+  it('moves an object and edits a terrace without freezing', () => {
+    store().loadDesign(stressDesign())
+    expect(drawTerrace([{ x: -19, z: 10 }, { x: -12, z: 10 }, { x: -12, z: 14 }, { x: -19, z: 14 }])).toBe(true)
+    const id = store().terraces[0].id
+    const plant = store().objects.find((o) => o.kind === 'plant')!
+    const time = (fn: () => void): number => {
+      const t0 = performance.now()
+      fn()
+      return performance.now() - t0
+    }
+    const move = time(() => expect(store().moveObject(plant.id, { x: plant.position.x, z: plant.position.z }, { snap: false })).toBe(true))
+    const terrace = time(() => store().updateTerrace(id, { height: 0.6 }))
+    console.log(`stress store edits: moveObject ${move.toFixed(1)} ms, updateTerrace ${terrace.toFixed(1)} ms`)
+    expect(move).toBeLessThan(100)
+    expect(terrace).toBeLessThan(100)
   })
 })

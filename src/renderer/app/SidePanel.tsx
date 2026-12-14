@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react'
 import { usePlotStore } from '../state/plotStore'
 import { GroundPanel } from './GroundPanel'
 import { HousePanel } from './HousePanel'
+import { ObjectsPanel } from './ObjectsPanel'
 import { PlotPanel } from './PlotPanel'
 
-type Tab = 'plot' | 'ground' | 'house'
+type Tab = 'plot' | 'ground' | 'house' | 'objects'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'plot', label: 'Plot' },
   { id: 'ground', label: 'Ground' },
-  { id: 'house', label: 'House' }
+  { id: 'house', label: 'House' },
+  { id: 'objects', label: 'Objects' }
 ]
 
 function Notice() {
@@ -30,12 +32,29 @@ export function SidePanel() {
   const [tab, setTab] = useState<Tab>('plot')
   const mode = usePlotStore((s) => s.mode)
   const walking = usePlotStore((s) => s.view === 'walk')
+  const selectedObjectId = usePlotStore((s) => s.selectedObjectId)
+  const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
 
   // Starting a drawing shows the panel that explains it.
   useEffect(() => {
     if (mode === 'draw-plot') setTab('plot')
     else if (mode === 'draw-terrace') setTab('ground')
   }, [mode])
+
+  // Placing or selecting an object shows the objects panel.
+  useEffect(() => {
+    if (mode === 'place' || selectedObjectId !== null) setTab('objects')
+  }, [mode, selectedObjectId])
+
+  // Selecting a terrace (e.g. clicking it in the scene) shows the ground panel that edits it.
+  useEffect(() => {
+    if (selectedTerraceId !== null) setTab('ground')
+  }, [selectedTerraceId])
+
+  const showTab = (next: Tab) => {
+    if (next !== 'objects') usePlotStore.getState().stopPlacing()
+    setTab(next)
+  }
 
   return (
     <aside className="panel" inert={walking}>
@@ -48,7 +67,7 @@ export function SidePanel() {
             aria-selected={tab === t.id}
             className={tab === t.id ? 'active' : ''}
             data-testid={`tab-${t.id}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => showTab(t.id)}
           >
             {t.label}
           </button>
@@ -58,6 +77,7 @@ export function SidePanel() {
       {tab === 'plot' && <PlotPanel />}
       {tab === 'ground' && <GroundPanel />}
       {tab === 'house' && <HousePanel />}
+      {tab === 'objects' && <ObjectsPanel />}
     </aside>
   )
 }

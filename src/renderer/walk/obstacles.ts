@@ -1,9 +1,13 @@
+import { benchCorners } from '../objects/bench'
+import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { distanceToSegment, type Point } from '../plot/geometry'
-import { WALL_THICKNESS, wallHigherDir, type DerivedEdges } from '../terrain/edges'
+import { wallRunFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
 
 /** A line the walker's body circle may not overlap. */
 export type Segment = { a: Point; b: Point }
+
+const PLANT_SIDES = 12
 
 /** The walker's body radius, in metres. */
 export const WALK_RADIUS = 0.25
@@ -11,27 +15,92 @@ export const WALK_RADIUS = 0.25
 /**
  * Everything that stops the walker: each plot boundary edge, and the outline of each retaining
  * wall's footprint (front face on the wall line, back face 0.2 m towards the higher side, and the
- * two end caps). The house stands outside the plot, so the boundary already keeps the walker out.
+ * two end caps), each bench's four sides, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
  */
 export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   const { boundary } = design
-  const segments: Segment[] = boundary.map((a, i) => ({ a, b: boundary[(i + 1) % boundary.length] }))
+  const segments: Segment[] = boundary.map((a, i) => ({
+    a,
+    b: boundary[(i + 1) % boundary.length]
+  }))
 
   for (const run of edges.walls) {
     const terrace = design.terraces.find((t) => t.id === run.terraceId)
-    if (terrace === undefined || run.samples.length === 0) continue
-    const h = wallHigherDir(run, terrace)
-    const front = run.samples.map((s) => s.p)
-    const back = front.map((p) => ({ x: p.x + h.x * WALL_THICKNESS, z: p.z + h.z * WALL_THICKNESS }))
-    for (let k = 1; k < front.length; k++) {
-      segments.push({ a: front[k - 1], b: front[k] }, { a: back[k - 1], b: back[k] })
+    if (terrace === undefined) continue
+    const quads = wallRunFootprints(run, terrace)
+    if (quads.length === 0) continue
+    for (const q of quads) segments.push({ a: q[0], b: q[1] }, { a: q[3], b: q[2] })
+    const first = quads[0]
+    const last = quads[quads.length - 1]
+    segments.push({ a: first[0], b: first[3] }, { a: last[1], b: last[2] })
+  }
+
+  for (const o of design.objects) {
+    if (o.kind === 'bench') {
+      const c = benchCorners(o)
+      for (let i = 0; i < 4; i++) segments.push({ a: c[i], b: c[(i + 1) % 4] })
+    } else if (plantBlocks(o)) {
+      const r = plantCrownRadius(o) * PLANT_BLOCK_FRACTION
+      const ring = Array.from({ length: PLANT_SIDES }, (_, i) => {
+        const t = (i / PLANT_SIDES) * Math.PI * 2
+        return {
+          x: o.position.x + r * Math.cos(t),
+          z: o.position.z + r * Math.sin(t)
+        }
+      })
+      for (let i = 0; i < PLANT_SIDES; i++) segments.push({ a: ring[i], b: ring[(i + 1) % PLANT_SIDES] })
     }
-    segments.push({ a: front[0], b: back[0] }, { a: front[front.length - 1], b: back[back.length - 1] })
   }
   return segments
 }
 
+/** Obstacle segments bucketed into square cells so a query only looks at its neighbourhood. */
+export type ObstacleGrid = {
+  /** Every segment that could lie within `reach` of p (each at most once); callers filter by true distance. */
+  near(p: Point, reach: number): Segment[]
+}
+
+/** Each segment is listed in every cell its bounding box touches. */
+export function obstacleGrid(segments: Segment[], cell = 1): ObstacleGrid {
+  const cells = new Map<string, number[]>()
+  const key = (i: number, j: number): string => i + ',' + j
+  segments.forEach((s, n) => {
+    const i0 = Math.floor(Math.min(s.a.x, s.b.x) / cell)
+    const i1 = Math.floor(Math.max(s.a.x, s.b.x) / cell)
+    const j0 = Math.floor(Math.min(s.a.z, s.b.z) / cell)
+    const j1 = Math.floor(Math.max(s.a.z, s.b.z) / cell)
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const k = key(i, j)
+        const list = cells.get(k)
+        if (list === undefined) cells.set(k, [n])
+        else list.push(n)
+      }
+    }
+  })
+  return {
+    near(p, reach) {
+      const i0 = Math.floor((p.x - reach) / cell)
+      const i1 = Math.floor((p.x + reach) / cell)
+      const j0 = Math.floor((p.z - reach) / cell)
+      const j1 = Math.floor((p.z + reach) / cell)
+      const seen = new Set<number>()
+      const found: Segment[] = []
+      for (let i = i0; i <= i1; i++) {
+        for (let j = j0; j <= j1; j++) {
+          for (const n of cells.get(key(i, j)) ?? []) {
+            if (seen.has(n)) continue
+            seen.add(n)
+            found.push(segments[n])
+          }
+        }
+      }
+      return found
+    }
+  }
+}
+
 /** True when a body circle of `radius` at p would overlap any obstacle. */
-export function overlaps(p: Point, obstacles: Segment[], radius = WALK_RADIUS): boolean {
-  return obstacles.some((s) => distanceToSegment(p, s.a, s.b) < radius - 1e-6)
+export function overlaps(p: Point, obstacles: ObstacleGrid, radius = WALK_RADIUS): boolean {
+  return obstacles.near(p, radius).some((s) => distanceToSegment(p, s.a, s.b) < radius - 1e-6)
 }

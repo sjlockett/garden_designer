@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { BENCH_SEAT, ITEM_SPECS, newItem } from '../objects/items'
-import type { ItemType } from '../objects/types'
-import { itemParts } from './itemParts'
+import { itemLayout } from '../objects/ground'
+import { BENCH_SEAT, ITEM_SPECS, newItem, STRUCTURE_FLOOR } from '../objects/items'
+import type { Item, ItemType } from '../objects/types'
+import { deriveEdges } from '../terrain/edges'
+import type { Design } from '../terrain/types'
+import { fixtureDesign } from '../walk/fixtures'
+import { itemParts, type ItemPart } from './itemParts'
 
 describe('itemParts', () => {
   describe('bench parts match the M4 benchPartTransforms', () => {
@@ -62,10 +66,146 @@ describe('itemParts', () => {
     })
   })
 
-  it('draws nothing yet for the other item types', () => {
-    for (const t of Object.keys(ITEM_SPECS) as ItemType[]) {
-      if (t === 'bench') continue
-      expect(itemParts(newItem(t, 'i1', 1, { x: 0, z: 0 }), { baseY: 0, supports: [] })).toEqual([])
+  describe('every type', () => {
+    const TYPES = Object.keys(ITEM_SPECS) as ItemType[]
+    const slope = (fall: number): Design => ({ ...fixtureDesign([]), existing: { atHouse: -0.15, fall } })
+    /** The default item, then its smallest and largest editable sizes, at two rotations. */
+    const sizes = (t: ItemType): Item[] => {
+      const base = { ...newItem(t, 'i1', 1, { x: 0.3, z: 0.4 }), rotation: 30 }
+      const { width, depth, height } = ITEM_SPECS[t].editable
+      const pick = (r: readonly [number, number] | undefined, d: number, k: number) => (r === undefined ? d : r[k])
+      return [
+        base,
+        ...[0, 1].map((k) => ({
+          ...base,
+          rotation: 200,
+          width: pick(width, base.width, k),
+          depth: pick(depth, base.depth, k),
+          height: pick(height, base.height, k)
+        }))
+      ]
+    }
+    const signature = (parts: ItemPart[]) => parts.map((p) => `${p.shape}/${p.material}`).join(',')
+
+    it('part count and shapes are the same for two sizes and two slopes of each type', () => {
+      for (const t of TYPES) {
+        const sigs = new Set<string>()
+        for (const fall of [0, 3]) {
+          const d = slope(fall)
+          const e = deriveEdges(d)
+          for (const item of sizes(t)) sigs.add(signature(itemParts(item, itemLayout(d, e, item))))
+        }
+        expect(sigs.size, t).toBe(1)
+        expect([...sigs][0].length, t).toBeGreaterThan(0)
+      }
+    })
+
+    it('every part has a positive size and a finite place', () => {
+      const d = slope(3)
+      const e = deriveEdges(d)
+      for (const t of TYPES)
+        for (const item of sizes(t))
+          for (const p of itemParts(item, itemLayout(d, e, item))) {
+            for (const v of [p.scale.x, p.scale.y, p.scale.z]) expect(v, t).toBeGreaterThan(0)
+            for (const v of [p.position.x, p.position.y, p.position.z, p.rotationY]) expect(Number.isFinite(v), t).toBe(true)
+          }
+    })
+  })
+
+  const top = (p: ItemPart) => p.position.y + p.scale.y / 2
+  const bottom = (p: ItemPart) => p.position.y - p.scale.y / 2
+  /** A layout whose supports stand on the given grounds; the base is the highest. */
+  const uneven = (g: number[]) => ({
+    baseY: Math.max(...g),
+    supports: g.map((groundY, i) => ({ p: { x: i * 0.3, z: i * 0.2 }, groundY }))
+  })
+
+  it('table top is at baseY + 0.75', () => {
+    const layout = uneven([0.3, 0.1, 0.2, 0.25])
+    const parts = itemParts(newItem('table', 'i1', 1, { x: 0, z: 0 }), layout)
+    expect(top(parts[0])).toBeCloseTo(0.3 + 0.75)
+    expect(Math.max(...parts.map(top))).toBeCloseTo(0.3 + 0.75)
+    const legs = parts.slice(1)
+    expect(legs).toHaveLength(4)
+    legs.forEach((l, i) => {
+      expect(bottom(l)).toBeCloseTo(layout.supports[i].groundY)
+      expect(top(l)).toBeCloseTo(bottom(parts[0]))
+    })
+  })
+
+  it('chair seat is at baseY + 0.45 and its back top at baseY + 0.9', () => {
+    const layout = uneven([0.3, 0.1, 0.2, 0.25])
+    const parts = itemParts(newItem('chair', 'i1', 1, { x: 0, z: 0 }), layout)
+    expect(top(parts[0])).toBeCloseTo(0.3 + 0.45)
+    expect(top(parts[1])).toBeCloseTo(0.3 + 0.9)
+    const legs = parts.slice(2)
+    expect(legs).toHaveLength(4)
+    legs.forEach((l, i) => {
+      expect(bottom(l)).toBeCloseTo(layout.supports[i].groundY)
+      expect(top(l)).toBeCloseTo(bottom(parts[0]))
+    })
+  })
+
+  it('lounger frame top is at baseY + 0.4, with a raised back rest at one end', () => {
+    const lounger = newItem('lounger', 'i1', 1, { x: 0, z: 0 })
+    const parts = itemParts(lounger, uneven([0.3, 0.1, 0.2, 0.25]))
+    expect(top(parts[0])).toBeCloseTo(0.3 + 0.4)
+    const back = parts[2]
+    expect(top(back)).toBeGreaterThan(0.3 + 0.7)
+    expect(Math.abs(back.position.x)).toBeGreaterThan(lounger.width / 4)
+  })
+
+  it('pergola posts reach their own ground and beams are level', () => {
+    const pergola = { ...newItem('pergola', 'i1', 1, { x: 0, z: 0 }), height: 2.5 }
+    const layout = uneven([0.4, 0.1, 0.0, 0.3])
+    const parts = itemParts(pergola, layout)
+    const posts = parts.slice(0, 4)
+    posts.forEach((p, i) => {
+      expect(bottom(p)).toBeCloseTo(layout.supports[i].groundY)
+      expect(top(p)).toBeCloseTo(0.4 + 2.5)
+      expect(p.position.x).toBeCloseTo(layout.supports[i].p.x)
+    })
+    const beams = parts.slice(4)
+    expect(beams.length).toBeGreaterThan(0)
+    for (const b of beams) expect(top(b)).toBeCloseTo(0.4 + 2.5)
+  })
+
+  it('parasol canopy top is at baseY + height', () => {
+    const parasol = { ...newItem('parasol', 'i1', 1, { x: 1, z: 2 }), width: 3.2 }
+    const parts = itemParts(parasol, uneven([0.2]))
+    const canopy = parts.find((p) => p.shape === 'cone')!
+    expect(canopy.material).toBe('fabric')
+    expect(top(canopy)).toBeCloseTo(0.2 + 2.4)
+    expect(canopy.scale.x).toBeCloseTo(3.2)
+    expect(canopy.scale.z).toBeCloseTo(3.2)
+    const pole = parts.find((p) => p.material === 'metal' && p.shape === 'cylinder')!
+    expect(bottom(pole)).toBeCloseTo(0.2)
+    expect(top(pole)).toBeGreaterThan(bottom(canopy))
+    expect(pole.position.x).toBeCloseTo(1)
+    expect(pole.position.z).toBeCloseTo(2)
+  })
+
+  it('shed ridge is at floor + height', () => {
+    const shed = { ...newItem('shed', 'i1', 1, { x: 0, z: 0 }), height: 2.8 }
+    const parts = itemParts(shed, uneven([0.5, 0.2, 0.3, 0.1, 0.35]))
+    const roof = parts.find((p) => p.shape === 'gable' && p.material === 'roof')!
+    expect(top(roof)).toBeCloseTo(0.5 + STRUCTURE_FLOOR + 2.8)
+    expect(Math.max(...parts.map(top))).toBeCloseTo(0.5 + STRUCTURE_FLOOR + 2.8)
+  })
+
+  it('greenhouse is glass with a metal frame; the summerhouse front is glass with a paint frame', () => {
+    const layout = uneven([0, 0, 0, 0, 0])
+    const parts = (t: ItemType) => itemParts(newItem(t, 'i1', 1, { x: 0, z: 0 }), layout)
+    expect(new Set(parts('greenhouse').map((p) => p.material))).toEqual(new Set(['glass', 'metal', 'stone']))
+    expect(parts('greenhouse').find((p) => p.shape === 'gable')!.material).toBe('glass')
+    expect(new Set(parts('summerhouse').map((p) => p.material))).toEqual(new Set(['glass', 'paint', 'roof', 'stone']))
+  })
+
+  it('every structure has a door standing proud of its front (local -z) face', () => {
+    for (const t of ['shed', 'greenhouse', 'summerhouse'] as const) {
+      const item = newItem(t, 'i1', 1, { x: 0, z: 0 })
+      const parts = itemParts(item, uneven([0, 0, 0, 0, 0]))
+      expect(parts.some((p) => p.position.z - p.scale.z / 2 < -item.depth / 2 - 1e-6 && p.scale.y > 1.5), t).toBe(true)
     }
   })
 })

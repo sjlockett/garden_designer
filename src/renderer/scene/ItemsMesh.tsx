@@ -4,10 +4,11 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
+  Float32BufferAttribute,
   InstancedMesh,
   MeshStandardMaterial,
   Object3D,
-  type BufferGeometry
+  BufferGeometry
 } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { itemLayout } from '../objects/ground'
@@ -37,16 +38,18 @@ type Layout = { item: Item; parts: ItemPart[] }
 /** All parts of one shape and material, drawn by one InstancedMesh; `owners[i]` and `tints[i]` belong to part i. */
 type Batch = { shape: PartShape; material: PartMaterial; parts: ItemPart[]; owners: Item[]; tints: Tint[] }
 
-/** Untinted colour of each material. Only wood is drawn so far; the others are placeholders until their items are. */
+/** Untinted colour of each material. */
 const MATERIAL_COLOURS: Record<PartMaterial, string> = {
   wood: WOOD_COLOUR,
-  paint: '#7d8f86',
-  roof: '#5b4a42',
-  glass: '#cfe6ee',
-  metal: '#8a8f94',
-  fabric: '#e8e0cc',
+  paint: '#8fa89a',
+  roof: '#4a4440',
+  glass: '#cfe8f0',
+  metal: '#b4b9be',
+  fabric: '#ece4cf',
   stone: '#a59d92'
 }
+/** Glass is see-through: drawn faint, and without hiding what is behind it. */
+const GLASS_OPACITY = 0.35
 
 const TINT_COLOURS: Record<Exclude<Tint, 'none'>, string> = {
   selected: SELECTED_COLOUR,
@@ -54,7 +57,32 @@ const TINT_COLOURS: Record<Exclude<Tint, 'none'>, string> = {
   invalid: INVALID_COLOUR
 }
 
-/** A unit shape: 1 m across in each direction, centred on the origin. */
+/**
+ * The unit gable: a triangular prism 1 wide (x), 1 tall (y), 1 deep (z), centred like the unit box, its base at
+ * y -0.5 and its ridge along x at y +0.5, z 0. Unindexed, so each face gets flat normals.
+ */
+function gableGeometry(): BufferGeometry {
+  const corners = (x: number) => ({ a: [x, -0.5, -0.5], b: [x, -0.5, 0.5], c: [x, 0.5, 0] })
+  const l = corners(-0.5)
+  const r = corners(0.5)
+  // Triangles wound anticlockwise seen from outside.
+  const triangles = [
+    [l.a, l.b, l.c], // -x end
+    [r.a, r.c, r.b], // +x end
+    [l.a, r.a, r.b], // base
+    [l.a, r.b, l.b],
+    [l.a, r.c, r.a], // front (-z) slope
+    [l.a, l.c, r.c],
+    [l.b, r.b, r.c], // back (+z) slope
+    [l.b, r.c, l.c]
+  ]
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(triangles.flat(2), 3))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+/** A unit shape, centred on the origin; see itemParts for each shape's unit size. */
 function unitGeometry(shape: PartShape): BufferGeometry {
   switch (shape) {
     case 'box':
@@ -64,8 +92,7 @@ function unitGeometry(shape: PartShape): BufferGeometry {
     case 'cone':
       return new ConeGeometry(0.5, 1, 16)
     case 'gable':
-      // No item has gable parts yet (itemParts draws only the bench); its geometry comes with the structures.
-      throw new Error('gable parts are not drawn yet')
+      return gableGeometry()
   }
 }
 
@@ -98,7 +125,14 @@ function ItemBatch({ batch, interactive, onObjectPointerDown }: {
   capacity.current = growCapacity(capacity.current, parts.length)
   const cap = capacity.current
   const geometry = useMemo(() => unitGeometry(shape), [shape])
-  const material = useMemo(() => new MeshStandardMaterial({ color: '#ffffff' }), [])
+  const glass = materialName === 'glass'
+  const material = useMemo(
+    () =>
+      new MeshStandardMaterial(
+        glass ? { color: '#ffffff', transparent: true, opacity: GLASS_OPACITY, depthWrite: false } : { color: '#ffffff' }
+      ),
+    [glass]
+  )
   useLayoutEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
   const ref = useRef<InstancedMesh>(null)
 
@@ -126,7 +160,7 @@ function ItemBatch({ batch, interactive, onObjectPointerDown }: {
       key={cap}
       ref={ref}
       args={[geometry, material, cap]}
-      castShadow
+      castShadow={!glass}
       receiveShadow
       frustumCulled={false}
       // Outside select mode (e.g. placing) items let clicks through to the ground and tools behind them.

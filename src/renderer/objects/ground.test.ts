@@ -3,7 +3,8 @@ import { deriveEdges, flightFootprints, wallFootprints } from '../terrain/edges'
 import { walkObstacles } from '../walk/obstacles'
 import { FLIGHT, fixtureDesign, patio } from '../walk/fixtures'
 import { itemLayout, plantBaseHeight } from './ground'
-import { newItem } from './items'
+import { itemParts } from '../scene/itemParts'
+import { newItem, STRUCTURE_FLOOR } from './items'
 import { newPlant } from './plant'
 
 describe('plantBaseHeight', () => {
@@ -23,6 +24,23 @@ describe('itemLayout', () => {
     expect(l.supports).toHaveLength(4)
     expect(l.baseY).toBeCloseTo(Math.max(...l.supports.map((g) => g.groundY)))
     expect(new Set(l.supports.map((g) => g.groundY.toFixed(3))).size).toBeGreaterThan(1)
+  })
+
+  it('shed on a slope: floor above highest support, plinth down to lowest', () => {
+    const d = { ...fixtureDesign([]), existing: { atHouse: -0.15, fall: 3 } }
+    const e = deriveEdges(d)
+    const shed = { ...newItem('shed', 'i1', 1, { x: 0, z: 1 }), rotation: 20 }
+    const l = itemLayout(d, e, shed)
+    const grounds = l.supports.map((s) => s.groundY)
+    const high = Math.max(...grounds)
+    const low = Math.min(...grounds)
+    expect(high - low).toBeGreaterThanOrEqual(0.3)
+    expect(l.baseY).toBeCloseTo(high)
+    const plinth = itemParts(shed, l).filter((p) => p.material === 'stone')
+    expect(plinth).toHaveLength(1)
+    // The plinth's top is the floor top.
+    expect(plinth[0].position.y + plinth[0].scale.y / 2).toBeCloseTo(high + STRUCTURE_FLOOR)
+    expect(plinth[0].position.y - plinth[0].scale.y / 2).toBeCloseTo(low)
   })
 })
 

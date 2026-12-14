@@ -10,6 +10,8 @@ declare global {
     __gardenTest?: {
       toScreen(x: number, y: number, z: number): { x: number; y: number }
       store: typeof usePlotStore
+      /** Replace the design with the performance stress design. */
+      loadStress(): void
     }
   }
 }

@@ -117,6 +117,12 @@ export type PlotActions = {
   /** Rename an object; consecutive renames of the same object make one undo step. */
   renameObject(id: string, name: string): void
 
+  /**
+   * Replace the whole design (a file load, the stress test): clears history, selections, mode, draft, notice and any
+   * pending boundary, and moves the id counters past the highest id in `d` so new objects never collide.
+   */
+  loadDesign(d: Design): void
+
   /** Step back one design change. Refused (false) while drawing, confirming a boundary, dragging or walking. */
   undo(): boolean
   /** Reapply the last undone change; refused in the same situations as undo. */
@@ -205,6 +211,17 @@ let flightCounter = 0
 let windowCounter = 2
 let plantCounter = 0
 let benchCounter = 0
+
+/** The highest number in ids of the form `<prefix><n>`, or 0. */
+function highestId(ids: string[], prefix: string): number {
+  let max = 0
+  for (const id of ids) {
+    if (!id.startsWith(prefix)) continue
+    const n = Number(id.slice(prefix.length))
+    if (Number.isInteger(n) && n > max) max = n
+  }
+  return max
+}
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
   const idle = { mode: 'select', draft: null, drawError: null, placeKind: null } as const
@@ -614,6 +631,28 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       edit({
         objects: objects.filter((o) => o.id !== id),
         selectedObjectId: selectedObjectId === id ? null : selectedObjectId
+      })
+    },
+
+    loadDesign(d) {
+      terraceCounter = Math.max(terraceCounter, highestId(d.terraces.map((t) => t.id), 't'))
+      flightCounter = Math.max(flightCounter, highestId(d.terraces.flatMap((t) => t.flights.map((f) => f.id)), 'f'))
+      windowCounter = Math.max(windowCounter, highestId(d.house.openings.map((o) => o.id), 'w'))
+      plantCounter = Math.max(plantCounter, highestId(d.objects.map((o) => o.id), 'p'))
+      benchCounter = Math.max(benchCounter, highestId(d.objects.map((o) => o.id), 'b'))
+      set({
+        boundary: d.boundary,
+        groundType: d.groundType,
+        existing: d.existing,
+        terraces: d.terraces,
+        house: d.house,
+        objects: d.objects,
+        history: emptyHistory(),
+        selectedTerraceId: null,
+        selectedObjectId: null,
+        notice: null,
+        pendingBoundary: null,
+        ...idle
       })
     },
 

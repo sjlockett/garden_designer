@@ -1174,3 +1174,55 @@ describe('objects', () => {
     })
   })
 })
+
+describe('loadDesign', () => {
+  const loaded = () => {
+    const boundary = rectangle(30, 20)
+    return {
+      ...designOf(initialPlotState()),
+      boundary,
+      house: { ...initialPlotState().house },
+      terraces: [
+        { id: 't7', name: 'Terrace 7', outline: [{ x: 8, z: 4 }, { x: 10, z: 4 }, { x: 10, z: 6 }, { x: 8, z: 6 }], height: 0.3, surface: 'lawn' as const, flights: [{ id: 'f4', edgeIndex: 0, offset: 0.2, width: 1 }] }
+      ],
+      objects: [
+        { id: 'p900', name: 'Plant 9', kind: 'plant' as const, position: { x: 1, z: 1 }, height: 1, spread: 1 },
+        { id: 'b700', name: 'Bench 5', kind: 'bench' as const, position: { x: 5, z: 1 }, rotation: 0, length: 1.5 }
+      ]
+    }
+  }
+
+  it('replaces the design, clears history, selections and transient state', () => {
+    store().startPlacing('plant')
+    store().placeObject({ x: 0, z: 0 })
+    store().selectObject(store().objects[0].id)
+    store().setNotice('hello')
+    expect(store().canUndo()).toBe(true)
+    const d = loaded()
+    store().loadDesign(d)
+    const s = store()
+    expect(designOf(s)).toEqual(d)
+    expect(s.history.past).toHaveLength(0)
+    expect(s.history.future).toHaveLength(0)
+    expect(s.selectedObjectId).toBeNull()
+    expect(s.selectedTerraceId).toBeNull()
+    expect(s.mode).toBe('select')
+    expect(s.placeKind).toBeNull()
+    expect(s.draft).toBeNull()
+    expect(s.notice).toBeNull()
+    expect(s.pendingBoundary).toBeNull()
+    expect(s.canUndo()).toBe(false)
+  })
+
+  it('moves the id counters past the loaded ids', () => {
+    store().loadDesign(loaded())
+    store().startPlacing('plant')
+    store().placeObject({ x: -5, z: 0 })
+    store().startPlacing('bench')
+    store().placeObject({ x: -5, z: 3 })
+    const ids = store().objects.map((o) => o.id)
+    expect(new Set(ids).size).toBe(4)
+    expect(ids).toContain('p901')
+    expect(ids).toContain('b701')
+  })
+})

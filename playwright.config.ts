@@ -6,5 +6,7 @@ export default defineConfig({
   // One app window at a time: parallel windows take focus from each other, and walk mode's mouse
   // capture is released when its window loses focus.
   workers: 1,
-  reporter: 'list'
+  reporter: 'list',
+  // The performance check is slow and machine-dependent: run it with npm run test:perf.
+  testIgnore: 'perf.spec.ts'
 })

@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber'
 import { useEffect } from 'react'
 import { Vector3 } from 'three'
 import { usePlotStore } from '../state/plotStore'
+import { stressDesign } from '../objects/stress'
 import { ndcToClient } from './screen'
 
 const v = new Vector3()
@@ -18,7 +19,11 @@ export function TestProbe() {
         v.set(x, y, z).project(camera)
         return ndcToClient(v, gl.domElement.getBoundingClientRect())
       },
-      store: usePlotStore
+      store: usePlotStore,
+      /** Replace the design with the 2,000-plant, 300-bench stress design (clears history). */
+      loadStress() {
+        usePlotStore.getState().loadDesign(stressDesign())
+      }
     }
     return () => {
       delete window.__gardenTest

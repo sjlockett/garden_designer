@@ -1,23 +1,39 @@
 import type { Plant } from '../objects/types'
+import { CROWN_COLOUR, GRASS_COLOUR, PERENNIAL_COLOUR } from './objectInteraction'
 
 export type Vec3 = { x: number; y: number; z: number }
 
-/** Crown and stem placement for a plant standing on `baseY`. Unit crown has diameter 1, unit stem has height 1 and diameter 1. */
-export function plantInstanceTransform(
-  plant: Plant,
-  baseY: number
-): { crown: { position: Vec3; scale: Vec3 }; stem: { position: Vec3; scale: Vec3 } } {
+export type PlantInstance = {
+  crown: { shape: 'round' | 'cone'; position: Vec3; scale: Vec3; colour: string }
+  stem: { position: Vec3; scale: Vec3 } | null
+}
+
+/**
+ * Crown and stem placement for a plant standing on `baseY`, by form. Unit round crown has diameter 1; the unit cone has
+ * base diameter 1 and height 1 with its wide end up; the unit stem has height 1 and diameter 1.
+ */
+export function plantInstanceTransform(plant: Plant, baseY: number): PlantInstance {
   const { x, z } = plant.position
-  const stemRadius = Math.min(0.3, Math.max(0.02, plant.spread * 0.06))
-  return {
-    crown: {
-      position: { x, y: baseY + plant.height * 0.625, z },
-      scale: { x: plant.spread, y: plant.height * 0.75, z: plant.spread }
-    },
-    stem: {
-      position: { x, y: baseY + plant.height * 0.25, z },
-      scale: { x: stemRadius * 2, y: plant.height * 0.5, z: stemRadius * 2 }
-    }
+  const { height: h, spread } = plant
+  const crownAt = (shape: 'round' | 'cone', from: number, to: number, colour: string): PlantInstance['crown'] => ({
+    shape,
+    position: { x, y: baseY + h * ((from + to) / 2), z },
+    scale: { x: spread, y: h * (to - from), z: spread },
+    colour
+  })
+  const stemTo = (top: number, minRadius: number): PlantInstance['stem'] => {
+    const r = Math.min(0.3, Math.max(minRadius, spread * 0.06))
+    return { position: { x, y: baseY + h * (top / 2), z }, scale: { x: r * 2, y: h * top, z: r * 2 } }
+  }
+  switch (plant.form) {
+    case 'tree':
+      return { crown: crownAt('round', 0.35, 1, CROWN_COLOUR), stem: stemTo(0.4, 0.05) }
+    case 'perennial':
+      return { crown: crownAt('round', 0, 1, PERENNIAL_COLOUR), stem: null }
+    case 'grass':
+      return { crown: crownAt('cone', 0, 1, GRASS_COLOUR), stem: null }
+    case 'shrub':
+      return { crown: crownAt('round', 0.25, 1, CROWN_COLOUR), stem: stemTo(0.5, 0.02) }
   }
 }
 

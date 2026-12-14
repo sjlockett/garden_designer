@@ -9,7 +9,7 @@ import { usePlotStore } from '../state/plotStore'
 import { itemParts } from './itemParts'
 import { plantInstanceTransform } from './objectInstances'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
-import { CROWN_COLOUR, INVALID_COLOUR, noRaycast, STEM_COLOUR, WOOD_COLOUR } from './objectInteraction'
+import { INVALID_COLOUR, noRaycast, STEM_COLOUR, WOOD_COLOUR } from './objectInteraction'
 import { pickSurface } from './pickSurface'
 import { useDesign, useEdges, useTerrain } from './useDesign'
 
@@ -69,14 +69,21 @@ function Preview({ kind, at }: { kind: CatalogueId; at: Point }) {
     const { crown, stem } = plantInstanceTransform(object, plantBaseHeight(design, edges, object))
     return (
       <group>
-        <mesh position={[crown.position.x, crown.position.y, crown.position.z]} scale={[crown.scale.x, crown.scale.y, crown.scale.z]} raycast={noRaycast}>
-          <icosahedronGeometry args={[0.5, 1]} />
-          {material(CROWN_COLOUR)}
+        <mesh
+          position={[crown.position.x, crown.position.y, crown.position.z]}
+          scale={[crown.scale.x, crown.scale.y, crown.scale.z]}
+          rotation-x={crown.shape === 'cone' ? Math.PI : 0}
+          raycast={noRaycast}
+        >
+          {crown.shape === 'cone' ? <coneGeometry args={[0.5, 1, 8]} /> : <icosahedronGeometry args={[0.5, 1]} />}
+          {material(crown.colour)}
         </mesh>
-        <mesh position={[stem.position.x, stem.position.y, stem.position.z]} scale={[stem.scale.x, stem.scale.y, stem.scale.z]} raycast={noRaycast}>
-          <cylinderGeometry args={[0.5, 0.5, 1, 6]} />
-          {material(STEM_COLOUR)}
-        </mesh>
+        {stem !== null && (
+          <mesh position={[stem.position.x, stem.position.y, stem.position.z]} scale={[stem.scale.x, stem.scale.y, stem.scale.z]} raycast={noRaycast}>
+            <cylinderGeometry args={[0.5, 0.5, 1, 6]} />
+            {material(STEM_COLOUR)}
+          </mesh>
+        )}
       </group>
     )
   }

@@ -5,6 +5,8 @@ import { usePlotStore } from '../state/plotStore'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
 
 export const CROWN_COLOUR = '#5a9a45'
+export const PERENNIAL_COLOUR = '#9b6fa8'
+export const GRASS_COLOUR = '#a3b354'
 export const STEM_COLOUR = '#6b4f33'
 export const WOOD_COLOUR = '#a77b4f'
 export const SELECTED_COLOUR = '#ffd54a'

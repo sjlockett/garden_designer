@@ -4,16 +4,50 @@ import { growCapacity, instancesToRewrite, lightnessVariation, plantInstanceTran
 const plant = { id: 'p1', name: 'Plant 1', kind: 'plant' as const, form: 'shrub' as const, position: { x: 2, z: -3 }, height: 2, spread: 1.2 }
 
 describe('plantInstanceTransform', () => {
+  const tree = { ...plant, form: 'tree' as const, height: 10, spread: 4 }
   it('scales the crown to spread x 0.75 height x spread, centred at 0.625 height', () => {
     const { crown, stem } = plantInstanceTransform(plant, 1)
+    if (stem === null) throw new Error('shrub has a stem')
     expect(crown.scale).toEqual({ x: 1.2, y: 1.5, z: 1.2 })
     expect(crown.position).toEqual({ x: 2, y: 1 + 1.25, z: -3 })
     expect(stem.position.y).toBeCloseTo(1.5)
     expect(stem.scale.y).toBeCloseTo(1)
   })
   it('keeps the stem inside the crown footprint for tiny and huge plants', () => {
-    expect(plantInstanceTransform({ ...plant, spread: 0.05 }, 0).stem.scale.x).toBeCloseTo(0.04)
-    expect(plantInstanceTransform({ ...plant, spread: 20 }, 0).stem.scale.x).toBeCloseTo(0.6)
+    expect(plantInstanceTransform({ ...plant, spread: 0.05 }, 0).stem?.scale.x).toBeCloseTo(0.04)
+    expect(plantInstanceTransform({ ...plant, spread: 20 }, 0).stem?.scale.x).toBeCloseTo(0.6)
+  })
+  it('tree stem covers the lower 40% and the crown tops out at the height', () => {
+    const { crown, stem } = plantInstanceTransform(tree, 1)
+    if (stem === null) throw new Error('tree has a stem')
+    expect(crown.shape).toBe('round')
+    expect(stem.position.y - stem.scale.y / 2).toBeCloseTo(1)
+    expect(stem.position.y + stem.scale.y / 2).toBeCloseTo(1 + 4)
+    expect(crown.position.y + crown.scale.y / 2).toBeCloseTo(1 + 10)
+    expect(crown.position.y - crown.scale.y / 2).toBeCloseTo(1 + 3.5)
+    expect(stem.scale.x).toBeCloseTo(0.48)
+    expect(plantInstanceTransform({ ...tree, spread: 0.1 }, 0).stem?.scale.x).toBeCloseTo(0.1)
+  })
+  it('perennial and grass have no stem and start at the ground', () => {
+    for (const form of ['perennial', 'grass'] as const) {
+      const { crown, stem } = plantInstanceTransform({ ...plant, form }, 1)
+      expect(stem).toBeNull()
+      expect(crown.position.y - crown.scale.y / 2).toBeCloseTo(1)
+      expect(crown.position.y + crown.scale.y / 2).toBeCloseTo(1 + 2)
+      expect(crown.scale.x).toBeCloseTo(1.2)
+    }
+  })
+  it('grass crown is a cone', () => {
+    expect(plantInstanceTransform({ ...plant, form: 'grass' }, 0).crown.shape).toBe('cone')
+    expect(plantInstanceTransform({ ...plant, form: 'perennial' }, 0).crown.shape).toBe('round')
+  })
+  it('shrub matches the M4 transform', () => {
+    const { crown, stem } = plantInstanceTransform(plant, 1)
+    expect(crown.shape).toBe('round')
+    expect(crown.position).toEqual({ x: 2, y: 1 + 2 * 0.625, z: -3 })
+    expect(crown.scale).toEqual({ x: 1.2, y: 1.5, z: 1.2 })
+    expect(stem?.position).toEqual({ x: 2, y: 1 + 2 * 0.25, z: -3 })
+    expect(stem?.scale).toEqual({ x: 1.2 * 0.06 * 2, y: 1, z: 1.2 * 0.06 * 2 })
   })
 })
 

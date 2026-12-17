@@ -20,7 +20,7 @@ export function TestProbe() {
         return ndcToClient(v, gl.domElement.getBoundingClientRect())
       },
       store: usePlotStore,
-      /** Replace the design with the 2,000-plant, 300-bench stress design (clears history). */
+      /** Replace the design with the stress design: 2,000 plants of mixed forms and 300 mixed items (clears history). */
       loadStress() {
         usePlotStore.getState().loadDesign(stressDesign())
       }

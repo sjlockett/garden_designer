@@ -4,18 +4,38 @@ import { conflicts } from './placement'
 import { moveWalker } from '../walk/move'
 import { obstacleGrid, walkObstacles } from '../walk/obstacles'
 import { walkStart } from '../walk/start'
+import { POLE_SIZE } from './items'
 import { stressDesign } from './stress'
 
 describe('stressDesign', () => {
   const design = stressDesign()
 
-  it('has 2000 plants and 300 benches, all valid', () => {
-    expect(design.objects.filter((o) => o.kind === 'plant')).toHaveLength(2000)
-    expect(design.objects.filter((o) => o.kind === 'item' && o.type === 'bench')).toHaveLength(300)
+  it('stress design has 2,000 plants of all four forms and 300 items with no conflicts', () => {
+    const plants = design.objects.filter((o) => o.kind === 'plant')
+    const items = design.objects.filter((o) => o.kind === 'item')
+    expect(plants).toHaveLength(2000)
+    expect(items).toHaveLength(300)
+    for (const form of ['tree', 'shrub', 'perennial', 'grass']) expect(plants.filter((p) => p.form === form)).toHaveLength(500)
+    for (const type of ['bench', 'table', 'chair', 'parasol']) expect(items.filter((i) => i.type === type)).toHaveLength(75)
+    expect(plants.every((p) => /^p\d+$/.test(p.id))).toBe(true)
+    expect(items.every((i) => /^i\d+$/.test(i.id))).toBe(true)
     expect(new Set(design.objects.map((o) => o.id)).size).toBe(2300)
     const edges = deriveEdges(design)
     const bad = design.objects.filter((o) => conflicts(design, edges, o, o.id).length > 0)
     expect(bad).toEqual([])
+  })
+
+  it('keeps plants out of every item rectangle plus 0.15 m, except under a parasol canopy', () => {
+    const items = design.objects.filter((o) => o.kind === 'item')
+    const inside: string[] = []
+    for (const p of design.objects) {
+      if (p.kind !== 'plant') continue
+      for (const i of items) {
+        const [hw, hd] = i.type === 'parasol' ? [POLE_SIZE / 2, POLE_SIZE / 2] : [i.width / 2, i.depth / 2]
+        if (Math.abs(p.position.x - i.position.x) < hw + 0.15 && Math.abs(p.position.z - i.position.z) < hd + 0.15) inside.push(`${p.id} in ${i.id}`)
+      }
+    }
+    expect(inside).toEqual([])
   })
 
   it('uses a 40 x 30 m plot and plants within the height and spread ranges', () => {

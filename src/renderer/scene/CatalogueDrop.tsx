@@ -5,6 +5,7 @@ import { catalogueIdFromTypes } from '../objects/catalogue'
 import type { CatalogueId } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import { rayFromPointer } from './objectInteraction'
+import { groundFallback } from './groundFallback'
 import { pickSurface } from './pickSurface'
 import { PlacePreview } from './PlaceTool'
 
@@ -17,18 +18,21 @@ export function CatalogueDrop() {
 
   useEffect(() => {
     const el = gl.domElement
-    const groundPoint = (e: DragEvent): Point => {
+    /** The snapped ground point under the pointer, or null over the sky (the ray misses the terrain and the ground ahead). */
+    const groundPoint = (e: DragEvent): Point | null => {
       const ray = rayFromPointer(el, camera, e)
-      // Where the ray meets y = 0, for when it misses the terrain.
-      const t = ray.direction.y !== 0 ? -ray.origin.y / ray.direction.y : 0
-      const fallback = t > 0 ? { x: ray.origin.x + ray.direction.x * t, z: ray.origin.z + ray.direction.z * t } : { x: 0, z: 0 }
-      return snapPoint(pickSurface(scene, ray, fallback), usePlotStore.getState().snapStep)
+      const at = pickSurface(scene, ray, groundFallback(ray))
+      return at === null ? null : snapPoint(at, usePlotStore.getState().snapStep)
     }
     const onOver = (e: DragEvent) => {
       const id = catalogueIdFromTypes(e.dataTransfer?.types ?? [])
       if (id === null) return
       e.preventDefault()
       const at = groundPoint(e)
+      if (at === null) {
+        setPreview(null)
+        return
+      }
       // Only re-render when the snapped spot changes.
       setPreview((prev) => (prev !== null && prev.id === id && prev.at.x === at.x && prev.at.z === at.z ? prev : { id, at }))
     }
@@ -38,7 +42,8 @@ export function CatalogueDrop() {
       setPreview(null)
       if (id === null) return
       e.preventDefault()
-      usePlotStore.getState().dropObject(id, groundPoint(e))
+      const at = groundPoint(e)
+      if (at !== null) usePlotStore.getState().dropObject(id, at)
     }
     el.addEventListener('dragover', onOver)
     el.addEventListener('dragleave', onLeave)

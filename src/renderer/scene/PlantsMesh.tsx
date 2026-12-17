@@ -101,6 +101,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     const sync = (mesh: InstancedMesh, group: { list: Plant[]; indexOf: ReadonlyMap<string, number> }, write: (original: Plant, i: number) => void) => {
       const rewrite = instancesToRewrite(unchanged, group.indexOf, last?.overrideId ?? null, overrideId)
       if (rewrite === 'all') group.list.forEach(write)
+      else if (rewrite.length === 0) return
       else rewrite.forEach((i) => write(group.list[i], i))
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true

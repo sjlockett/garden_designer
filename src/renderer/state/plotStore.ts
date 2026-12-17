@@ -597,7 +597,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         set({ notice: conflictNotice(design, o, found[0]) })
         return false
       }
-      edit({ objects: [...s.objects, o], selectedObjectId: o.id, selectedTerraceId: null })
+      edit({ objects: [...s.objects, o], selectedObjectId: o.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
       return true
     },
 

@@ -10,6 +10,7 @@ const LENGTH = 30
 const COLS = 20
 const ROWS = 15
 const PLANTS = 2000
+const ITEMS = 300
 /** Nothing stands within this distance of the walk start (just outside the back door). */
 const START_CLEAR = 3.5
 /** A lane this wide (half-width) stays clear of plants down the middle, so the walker has somewhere to go. */
@@ -17,6 +18,14 @@ const LANE = 1.2
 /** Plants keep at least this far outside an item's rectangle. */
 const PLANT_CLEAR = 0.15
 const ITEM_TYPES: ItemType[] = ['bench', 'table', 'chair', 'parasol']
+/** Gap between the larger items in the front strip. */
+const STRIP_GAP = 0.3
+/** The front strip (beyond the grid's last row): sheds, greenhouses and loungers in one row, summerhouses and pergolas in the next. */
+const STRIP_ROWS: { z: number; types: ItemType[] }[] = [
+  { z: 11.8, types: ['shed', 'greenhouse', 'lounger', 'shed', 'greenhouse', 'lounger', 'shed', 'greenhouse', 'lounger', 'shed', 'greenhouse', 'lounger'] },
+  { z: 13.9, types: ['summerhouse', 'pergola', 'summerhouse', 'pergola', 'summerhouse', 'pergola', 'summerhouse', 'pergola'] }
+]
+const STRIP_ITEMS = STRIP_ROWS.reduce((n, r) => n + r.types.length, 0)
 const PLANT_FORMS_CYCLE: PlantForm[] = ['tree', 'shrub', 'perennial', 'grass']
 
 /** A small seeded generator (mulberry32), so the design is the same every time. */
@@ -31,7 +40,7 @@ function rng(seed: number): () => number {
 }
 
 /**
- * A 40 x 30 m plot with the default house, 300 mixed items in a grid and 2,000 plants of mixed forms, for the
+ * A 40 x 30 m plot with the default house, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
  * performance check. Every object is valid (no conflicts), and the area around the walk start stays clear.
  */
 export function stressDesign(): Design {
@@ -39,13 +48,29 @@ export function stressDesign(): Design {
   const objects: GardenObject[] = []
 
   // Items: 20 columns by 15 rows of 1.8 x 1.4 m cells, with a gap in the middle for the walker. The types cycle in grid
-  // order; parasol canopies may overlap their neighbours, as only the pole is solid.
+  // order, until only the strip's items are left to place; parasol canopies may overlap their neighbours, as only the
+  // pole is solid.
   const items: Item[] = []
-  for (let i = 0; i < COLS; i++) {
+  const gridItems = ITEMS - STRIP_ITEMS
+  for (let i = 0; i < COLS && items.length < gridItems; i++) {
     const x = i < COLS / 2 ? -18 + 1.8 * i : 1.8 + 1.8 * (i - COLS / 2)
-    for (let j = 0; j < ROWS; j++) {
+    for (let j = 0; j < ROWS && items.length < gridItems; j++) {
       const k = items.length
       items.push(newItem(ITEM_TYPES[k % ITEM_TYPES.length], `i${k + 1}`, k + 1, { x, z: -9.8 + 1.4 * j }))
+    }
+  }
+  // The larger items stand in two rows beyond the grid, left to right, jumping the centre lane. Summerhouses and
+  // pergolas are shortened to 2 m deep to fit the strip.
+  for (const row of STRIP_ROWS) {
+    let left = -18.6
+    for (const type of row.types) {
+      const k = items.length
+      const item = newItem(type, `i${k + 1}`, k + 1, { x: 0, z: row.z })
+      if (type === 'summerhouse' || type === 'pergola') item.depth = 2
+      if (left < LANE + STRIP_GAP && left + item.width > -(LANE + STRIP_GAP)) left = LANE + STRIP_GAP
+      item.position.x = left + item.width / 2
+      left += item.width + STRIP_GAP
+      items.push(item)
     }
   }
   objects.push(...items)

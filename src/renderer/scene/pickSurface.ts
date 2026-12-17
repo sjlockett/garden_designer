@@ -8,9 +8,9 @@ const raycaster = new Raycaster()
 
 /**
  * Where a pointer ray meets the visible terrain (ground and terrace tops), as a plot point.
- * Returns `fallback` when nothing is hit.
+ * Returns `fallback` (which may be null) when nothing is hit.
  */
-export function pickSurface(scene: Scene, ray: Ray, fallback: Point): Point {
+export function pickSurface<F extends Point | null>(scene: Scene, ray: Ray, fallback: F): Point | F {
   const meshes: Object3D[] = []
   scene.traverse((o) => {
     if ((o as Mesh).isMesh && o.userData.terrainSurface === true) meshes.push(o)

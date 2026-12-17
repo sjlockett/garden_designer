@@ -956,6 +956,14 @@ describe('objects', () => {
       expect(store().objects).toEqual([])
     })
 
+    it('dropObject during place mode leaves place mode with the dropped item selected', () => {
+      store().startPlacing('shrub')
+      expect(store().dropObject('shed', { x: 3, z: 2 })).toBe(true)
+      expect(store().mode).toBe('select')
+      expect(store().placeId).toBeNull()
+      expect(store().selectedObjectId).toBe(obj().id)
+    })
+
     it('undo removes a dropped item in one step', () => {
       store().dropObject('shed', { x: 3, z: 2 })
       expect(store().undo()).toBe(true)

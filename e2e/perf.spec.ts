@@ -57,8 +57,9 @@ const overlay = () => page.getByTestId('walk-overlay')
 const MAX_EDIT_MS = 10
 
 test('an edit in the running app takes under 10 ms', async () => {
-  // Drag an item 1 m in 30 steps, one store edit per frame, as a real drag does. Times each edit call (the store's
-  // conflict checks and its listeners), and logs the longest frame while dragging (which includes the redraw).
+  // Move an item with 30 back-to-back store edits, one per frame. A real drag previews locally and commits once on
+  // release, so this measures 30 consecutive commits, not a drag. Times each edit call (the store's conflict checks and
+  // its listeners), and logs the longest frame during the loop (which includes the redraw).
   const { slowest, longestFrame } = await page.evaluate(async () => {
     type Store = { getState(): { objects: { id: string; kind: string; position: { x: number; z: number } }[]; moveObject(id: string, p: { x: number; z: number }, o: { snap: boolean }): boolean } }
     const store = (window as unknown as { __gardenTest: { store: Store } }).__gardenTest.store

@@ -1,15 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  BoxGeometry,
-  Color,
-  ConeGeometry,
-  CylinderGeometry,
-  Float32BufferAttribute,
-  InstancedMesh,
-  MeshStandardMaterial,
-  Object3D,
-  BufferGeometry
-} from 'three'
+import { Color, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { itemLayout } from '../objects/ground'
 import { inTheWayFor } from '../objects/derived'
@@ -22,107 +12,33 @@ import {
   noRaycast,
   objectsInteractive,
   SELECTED_COLOUR,
-  WOOD_COLOUR,
   type ObjectOverride,
   type ObjectPointerDown
 } from './objectInteraction'
-import { itemParts, type ItemPart, type PartMaterial, type PartShape } from './itemParts'
+import { batchParts, itemParts, rangesToRewrite, type BatchKey, type ItemPart, type PartBatch, type PartMaterial, type PartShape } from './itemParts'
+import { GLASS_OPACITY, GLASS_RENDER_ORDER, MATERIAL_COLOURS, unitGeometry } from './itemLooks'
 import { growCapacity } from './objectInstances'
 import { useEdges, useTerrain } from './useDesign'
 
 const scratch = new Object3D()
 const colour = new Color()
 
-type Tint = 'none' | 'selected' | 'flagged' | 'invalid'
-type Layout = { item: Item; parts: ItemPart[] }
-/** All parts of one shape and material, drawn by one InstancedMesh; `owners[i]` and `tints[i]` belong to part i. */
-type Batch = { shape: PartShape; material: PartMaterial; parts: ItemPart[]; owners: Item[]; tints: Tint[] }
+/** The item being dragged or turned: its id, whether its spot is valid, and its re-laid parts of one batch key. */
+type BatchOverride = { id: string; valid: boolean; parts: ItemPart[] | null }
 
-/** Untinted colour of each material. */
-const MATERIAL_COLOURS: Record<PartMaterial, string> = {
-  wood: WOOD_COLOUR,
-  paint: '#8fa89a',
-  roof: '#4a4440',
-  glass: '#cfe8f0',
-  metal: '#b4b9be',
-  fabric: '#ece4cf',
-  stone: '#a59d92'
-}
-/** Glass is see-through: drawn faint, and without hiding what is behind it. */
-const GLASS_OPACITY = 0.35
-
-const TINT_COLOURS: Record<Exclude<Tint, 'none'>, string> = {
-  selected: SELECTED_COLOUR,
-  flagged: FLAGGED_COLOUR,
-  invalid: INVALID_COLOUR
-}
-
-/**
- * The unit gable: a triangular prism 1 wide (x), 1 tall (y), 1 deep (z), centred like the unit box, its base at
- * y -0.5 and its ridge along x at y +0.5, z 0. Unindexed, so each face gets flat normals.
- */
-function gableGeometry(): BufferGeometry {
-  const corners = (x: number) => ({ a: [x, -0.5, -0.5], b: [x, -0.5, 0.5], c: [x, 0.5, 0] })
-  const l = corners(-0.5)
-  const r = corners(0.5)
-  // Triangles wound anticlockwise seen from outside.
-  const triangles = [
-    [l.a, l.b, l.c], // -x end
-    [r.a, r.c, r.b], // +x end
-    [l.a, r.a, r.b], // base
-    [l.a, r.b, l.b],
-    [l.a, r.c, r.a], // front (-z) slope
-    [l.a, l.c, r.c],
-    [l.b, r.b, r.c], // back (+z) slope
-    [l.b, r.c, l.c]
-  ]
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(triangles.flat(2), 3))
-  geometry.computeVertexNormals()
-  return geometry
-}
-
-/** A unit shape, centred on the origin; see itemParts for each shape's unit size. */
-function unitGeometry(shape: PartShape): BufferGeometry {
-  switch (shape) {
-    case 'box':
-      return new BoxGeometry(1, 1, 1)
-    case 'cylinder':
-      return new CylinderGeometry(0.5, 0.5, 1, 12)
-    case 'cone':
-      return new ConeGeometry(0.5, 1, 16)
-    case 'gable':
-      return gableGeometry()
-  }
-}
-
-/** Groups every item's parts by `${shape}/${material}`, in item order. */
-function batchLayouts(layouts: Layout[], tints: Tint[]): Map<string, Batch> {
-  const batches = new Map<string, Batch>()
-  layouts.forEach(({ item, parts }, k) => {
-    for (const p of parts) {
-      const key = `${p.shape}/${p.material}`
-      let b = batches.get(key)
-      if (b === undefined) {
-        b = { shape: p.shape, material: p.material, parts: [], owners: [], tints: [] }
-        batches.set(key, b)
-      }
-      b.parts.push(p)
-      b.owners.push(item)
-      b.tints.push(tints[k])
-    }
-  })
-  return batches
-}
-
-function ItemBatch({ batch, interactive, onObjectPointerDown }: {
-  batch: Batch
+function ItemBatch({ batchKey, batch, selectedId, view, flagged, override, interactive, onObjectPointerDown }: {
+  batchKey: BatchKey
+  batch: PartBatch
+  selectedId: string | null
+  view: string
+  flagged: ReadonlySet<string>
+  override: BatchOverride | null
   interactive: boolean
   onObjectPointerDown?: ObjectPointerDown
 }) {
-  const { shape, material: materialName, parts, owners, tints } = batch
+  const [shape, materialName] = batchKey.split('/') as [PartShape, PartMaterial]
   const capacity = useRef(0)
-  capacity.current = growCapacity(capacity.current, parts.length)
+  capacity.current = growCapacity(capacity.current, batch.parts.length)
   const cap = capacity.current
   const geometry = useMemo(() => unitGeometry(shape), [shape])
   const glass = materialName === 'glass'
@@ -135,26 +51,55 @@ function ItemBatch({ batch, interactive, onObjectPointerDown }: {
   )
   useLayoutEffect(() => () => { geometry.dispose(); material.dispose() }, [geometry, material])
   const ref = useRef<InstancedMesh>(null)
+  /** What the instances were last fully written from, and the override drawn then. */
+  const written = useRef<{ inputs: unknown[]; overrideId: string | null } | null>(null)
 
+  const overrideId = override?.id ?? null
+  const overrideValid = override?.valid ?? true
+  const overrideParts = override?.parts ?? null
   useLayoutEffect(() => {
     const mesh = ref.current
     if (mesh === null) return
-    parts.forEach((p, i) => {
+    const inputs = [batch, selectedId, view, flagged, materialName, mesh]
+    const last = written.current
+    const unchanged = last !== null && inputs.every((x, i) => x === last.inputs[i])
+    written.current = { inputs: unchanged ? last.inputs : inputs, overrideId }
+
+    const write = (i: number) => {
+      const owner = batch.owners[i]
+      let p = batch.parts[i]
+      let hex: string
+      if (owner === overrideId) {
+        const start = batch.ranges.get(owner)?.[0] ?? i
+        p = overrideParts?.[i - start] ?? p
+        hex = overrideValid ? SELECTED_COLOUR : INVALID_COLOUR
+      } else if (owner === selectedId && view !== 'walk') hex = SELECTED_COLOUR
+      else if (flagged.has(owner)) hex = FLAGGED_COLOUR
+      else hex = MATERIAL_COLOURS[materialName]
       scratch.position.set(p.position.x, p.position.y, p.position.z)
       scratch.rotation.set(0, p.rotationY, 0)
       scratch.scale.set(p.scale.x, p.scale.y, p.scale.z)
       scratch.updateMatrix()
       mesh.setMatrixAt(i, scratch.matrix)
-      const t = tints[i]
-      mesh.setColorAt(i, colour.set(t === 'none' ? MATERIAL_COLOURS[materialName] : TINT_COLOURS[t]))
-    })
-    mesh.count = parts.length
+      mesh.setColorAt(i, colour.set(hex))
+    }
+
+    // A drag or turn only changes the override: just the overridden item's parts (and the one before) are rewritten,
+    // and a batch holding no part of either is left alone.
+    const rewrite = rangesToRewrite(unchanged, batch.ranges, last?.overrideId ?? null, overrideId)
+    if (rewrite === 'all') {
+      for (let i = 0; i < batch.parts.length; i++) write(i)
+      mesh.count = batch.parts.length
+      mesh.computeBoundingSphere()
+    } else {
+      if (rewrite.length === 0) return
+      for (const [start, count] of rewrite) for (let i = start; i < start + count; i++) write(i)
+    }
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true
-    mesh.computeBoundingSphere()
-  }, [parts, tints, materialName, cap])
+  }, [batch, selectedId, view, flagged, materialName, overrideId, overrideValid, overrideParts, cap])
 
-  const itemAt = (e: { instanceId?: number }) => (e.instanceId === undefined ? undefined : owners[e.instanceId])
+  const ownerAt = (e: { instanceId?: number }) => (e.instanceId === undefined ? undefined : batch.owners[e.instanceId])
   return (
     <instancedMesh
       key={cap}
@@ -162,16 +107,17 @@ function ItemBatch({ batch, interactive, onObjectPointerDown }: {
       args={[geometry, material, cap]}
       castShadow={!glass}
       receiveShadow
+      renderOrder={glass ? GLASS_RENDER_ORDER : 0}
       frustumCulled={false}
       // Outside select mode (e.g. placing) items let clicks through to the ground and tools behind them.
       raycast={interactive ? InstancedMesh.prototype.raycast : noRaycast}
       onPointerDown={(e: ThreeEvent<PointerEvent>) => {
-        const item = itemAt(e)
-        if (item !== undefined && onObjectPointerDown !== undefined) onObjectPointerDown(item.id, e)
+        const id = ownerAt(e)
+        if (id !== undefined && onObjectPointerDown !== undefined) onObjectPointerDown(id, e)
       }}
       onClick={(e: ThreeEvent<MouseEvent>) => {
-        const item = itemAt(e)
-        if (item !== undefined) clickObject(item.id, e)
+        const id = ownerAt(e)
+        if (id !== undefined) clickObject(id, e)
       }}
     />
   )
@@ -191,37 +137,34 @@ export function ItemsMesh({ onObjectPointerDown, override = null }: {
   const edges = useEdges()
   // Recomputed only when the terrain or the objects change (shared with the plants and the store).
   const flagged = useMemo(() => inTheWayFor({ ...terrain, objects }), [terrain, objects])
-  const layoutOf = (item: Item): Layout => ({ item, parts: itemParts(item, itemLayout(terrain, edges, item)) })
-  const designLayouts = useMemo<Layout[]>(
-    () => objects.filter((o): o is Item => o.kind === 'item').map(layoutOf),
-    [objects, terrain, edges]
+  const items = useMemo(() => objects.filter((o): o is Item => o.kind === 'item'), [objects])
+  // The design's batches stay the same while dragging or turning; only the previewed item is laid out again.
+  const batches = useMemo(
+    () => batchParts(items.map((item) => ({ id: item.id, parts: itemParts(item, itemLayout(terrain, edges, item)) }))),
+    [items, terrain, edges]
   )
-  // Only the previewed item is laid out again while dragging or rotating.
-  const layouts = useMemo<Layout[]>(
-    () =>
-      override === null
-        ? designLayouts
-        : designLayouts.map((l) =>
-            l.item.id === override.id
-              ? layoutOf({ ...l.item, position: override.position, rotation: override.rotation ?? l.item.rotation })
-              : l
-          ),
-    [designLayouts, override]
-  )
-  const tints = useMemo(
-    () =>
-      layouts.map(({ item }): Tint => {
-        if (override !== null && override.id === item.id) return override.valid ? 'selected' : 'invalid'
-        if (item.id === selectedId && view !== 'walk') return 'selected'
-        return flagged.has(item.id) ? 'flagged' : 'none'
-      }),
-    [layouts, selectedId, view, flagged, override]
-  )
-  const batches = useMemo(() => batchLayouts(layouts, tints), [layouts, tints])
+  const moved = useMemo(() => {
+    if (override === null) return null
+    const item = items.find((i) => i.id === override.id)
+    if (item === undefined) return null
+    const shown = { ...item, position: override.position, rotation: override.rotation ?? item.rotation }
+    return { id: item.id, valid: override.valid, batches: batchParts([{ id: item.id, parts: itemParts(shown, itemLayout(terrain, edges, shown)) }]) }
+  }, [override, items, terrain, edges])
+
   return (
     <group>
       {[...batches].map(([key, batch]) => (
-        <ItemBatch key={key} batch={batch} interactive={interactive} onObjectPointerDown={onObjectPointerDown} />
+        <ItemBatch
+          key={key}
+          batchKey={key}
+          batch={batch}
+          selectedId={selectedId}
+          view={view}
+          flagged={flagged}
+          override={moved === null ? null : { id: moved.id, valid: moved.valid, parts: moved.batches.get(key)?.parts ?? null }}
+          interactive={interactive}
+          onObjectPointerDown={onObjectPointerDown}
+        />
       ))}
     </group>
   )

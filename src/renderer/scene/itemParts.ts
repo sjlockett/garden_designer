@@ -128,31 +128,28 @@ function chairParts(c: Item, { baseY, supports }: Layout): ItemPart[] {
 const LOUNGER_FRAME_TOP = 0.4
 const LOUNGER_FRAME_THICKNESS = 0.05
 const LOUNGER_CUSHION = 0.06
-const LOUNGER_BACK_LENGTH = 0.7
+const LOUNGER_BACK_THICKNESS = 0.1
 const LOUNGER_BACK_RISE = 0.45
 /**
- * A low wooden frame with its top LOUNGER_FRAME_TOP above the base, a fabric cushion on it, and a raised fabric back
- * rest at the -x end: a gable turned a quarter so its slope rises along the length. Parts: frame, cushion, back, 4 legs.
+ * A low wooden frame with its top LOUNGER_FRAME_TOP above the base, a fabric cushion on it, and a fabric back rest
+ * standing upright at the -x end, LOUNGER_BACK_RISE above the cushion. Parts: frame, cushion, back, 4 legs.
  */
 function loungerParts(l: Item, { baseY, supports }: Layout): ItemPart[] {
-  const { part, box, upright } = frame(l)
+  const { box, upright } = frame(l)
   const top = baseY + LOUNGER_FRAME_TOP
   const under = top - LOUNGER_FRAME_THICKNESS
   const inset = 0.04
   return [
     box('wood', 0, 0, under, top, l.width, l.depth),
     box('fabric', 0, 0, top, top + LOUNGER_CUSHION, l.width - 2 * inset, l.depth - 2 * inset),
-    // Turned by a quarter, the gable's local z runs along the lounger's width and its local x across the depth.
-    part(
-      'gable',
+    box(
       'fabric',
-      -l.width / 2 + inset + LOUNGER_BACK_LENGTH / 2,
+      -l.width / 2 + LOUNGER_BACK_THICKNESS / 2,
       0,
       top,
       top + LOUNGER_CUSHION + LOUNGER_BACK_RISE,
-      l.depth - 2 * inset,
-      LOUNGER_BACK_LENGTH,
-      Math.PI / 2
+      LOUNGER_BACK_THICKNESS,
+      l.depth - 2 * inset
     ),
     ...supports.map((s) => upright('box', 'wood', s, under, LEG_SIZE))
   ]
@@ -227,7 +224,7 @@ function structureLevels(s: Item, { baseY, supports }: Layout) {
 
 /**
  * A timber shed: plinth, wooden walls, wooden gable ends, a pitched roof with its ridge along the width, a painted
- * door on the front towards -x and a window towards +x. Parts: plinth, walls, gable ends, roof, door, window.
+ * door on the front (-z) towards -x and a dark window inset towards +x. Parts: plinth, walls, gable ends, roof, door, window.
  */
 function shedParts(s: Item, layout: Layout): ItemPart[] {
   const { part, box } = frame(s)
@@ -241,26 +238,28 @@ function shedParts(s: Item, layout: Layout): ItemPart[] {
     part('gable', 'wood', 0, 0, eaves, ridge - GABLE_DROP, s.width + 0.02, s.depth),
     part('gable', 'roof', 0, 0, eaves, ridge, s.width, s.depth + 2 * ROOF_EAVES),
     box('paint', -s.width / 4, front, floor, floor + doorHeight, doorWidth, DOOR.thickness),
-    box('glass', s.width / 4, -s.depth / 2 - 0.01, floor + wall * 0.5, floor + wall * 0.8, windowWidth, 0.02)
+    // A dark pane standing just proud of the wall, so it reads as a window without see-through glass over the wood.
+    box('metal', s.width / 4, -s.depth / 2 - 0.01, floor + wall * 0.5, floor + wall * 0.8, windowWidth, 0.02)
   ]
 }
 
 const GH_BAR = 0.05
 /**
  * A greenhouse: plinth, glass walls and a glass pitched roof, held in a metal frame (corner posts, base and eaves
- * rails, gable posts, ridge bar, mullions), with a glass door in a metal frame at the -x end of the front.
- * Parts: plinth, walls, roof, 4 corner posts, 2 base rails, 2 eaves rails, 2 end rails, ridge bar, 2 gable posts,
- * 3 mullions, door, 2 door jambs, door head.
+ * rails, gable posts, ridge bar, mullions), with a glass door in a metal frame in the middle of the -x gable end
+ * (the ridge runs along the width, so the ends are at ±x). Parts: plinth, walls, roof, 4 corner posts, 2 base rails,
+ * 2 eaves rails, 2 end rails, ridge bar, 2 gable posts, 4 mullions, door, 2 door jambs, door head.
  */
 function greenhouseParts(g: Item, layout: Layout): ItemPart[] {
   const { part, box } = frame(g)
-  const { floor, ridge, eaves, low, doorHeight, doorWidth } = structureLevels(g, layout)
+  const { floor, ridge, eaves, low, doorHeight } = structureLevels(g, layout)
   const inX = g.width / 2 - GH_BAR / 2
   const inZ = g.depth / 2 - GH_BAR / 2
   const bar = (lx: number, lz: number, y0: number, y1: number, sx: number, sz: number) =>
     box('metal', lx, lz, y0, y1, sx, sz)
-  const doorX = -g.width / 2 + 0.1 + doorWidth / 2
-  const front = -g.depth / 2 - DOOR.thickness / 2
+  // The door spans part of the end wall, which is as wide as the greenhouse is deep.
+  const doorWidth = Math.min(DOOR.width, g.depth * DOOR.widthShare)
+  const end = -g.width / 2 - DOOR.thickness / 2
   const doorTop = floor + doorHeight
   return [
     box('stone', 0, 0, low, floor, g.width, g.depth),
@@ -272,10 +271,12 @@ function greenhouseParts(g: Item, layout: Layout): ItemPart[] {
     ...[-inX, inX].map((lx) => bar(lx, 0, eaves - GH_BAR, eaves, GH_BAR, g.depth)),
     bar(0, 0, ridge - GH_BAR, ridge, g.width, GH_BAR),
     ...[-inX, inX].map((lx) => bar(lx, 0, eaves, ridge - GH_BAR, GH_BAR, GH_BAR)),
-    ...[[-g.width / 6, inZ], [g.width / 6, inZ], [g.width / 6, -inZ]].map(([lx, lz]) => bar(lx, lz, floor, eaves, GH_BAR, GH_BAR)),
-    box('glass', doorX, front, floor, doorTop, doorWidth, DOOR.thickness),
-    ...[-1, 1].map((k) => bar(doorX + k * (doorWidth / 2 + GH_BAR / 2), front, floor, doorTop, GH_BAR, DOOR.thickness * 2)),
-    bar(doorX, front, doorTop, doorTop + GH_BAR, doorWidth + 2 * GH_BAR, DOOR.thickness * 2)
+    ...[[-g.width / 6, -inZ], [g.width / 6, -inZ], [-g.width / 6, inZ], [g.width / 6, inZ]].map(([lx, lz]) =>
+      bar(lx, lz, floor, eaves, GH_BAR, GH_BAR)
+    ),
+    box('glass', end, 0, floor, doorTop, DOOR.thickness, doorWidth),
+    ...[-1, 1].map((k) => bar(end, k * (doorWidth / 2 + GH_BAR / 2), floor, doorTop, DOOR.thickness * 2, GH_BAR)),
+    bar(end, 0, doorTop, doorTop + GH_BAR, DOOR.thickness * 2, doorWidth + 2 * GH_BAR)
   ]
 }
 
@@ -341,4 +342,50 @@ const PARTS: Record<ItemType, (item: Item, layout: Layout) => ItemPart[]> = {
  */
 export function itemParts(item: Item, layout: Layout): ItemPart[] {
   return PARTS[item.type](item, layout)
+}
+
+export type BatchKey = `${PartShape}/${PartMaterial}`
+/** All parts of one shape and material, in item order; `owners[i]` is part i's item, `ranges` each item's [start, count]. */
+export type PartBatch = { parts: ItemPart[]; owners: string[]; ranges: Map<string, [start: number, count: number]> }
+
+/**
+ * Groups every item's parts by `${shape}/${material}`, keeping items in order, so each item's parts of one key sit
+ * together in that batch at the range recorded for it.
+ */
+export function batchParts(entries: { id: string; parts: ItemPart[] }[]): Map<BatchKey, PartBatch> {
+  const batches = new Map<BatchKey, PartBatch>()
+  for (const { id, parts } of entries)
+    for (const p of parts) {
+      const key: BatchKey = `${p.shape}/${p.material}`
+      let b = batches.get(key)
+      if (b === undefined) {
+        b = { parts: [], owners: [], ranges: new Map() }
+        batches.set(key, b)
+      }
+      const range = b.ranges.get(id)
+      if (range === undefined) b.ranges.set(id, [b.parts.length, 1])
+      else range[1]++
+      b.parts.push(p)
+      b.owners.push(id)
+    }
+  return batches
+}
+
+/**
+ * Which instance ranges a batch must rewrite: the item version of `instancesToRewrite`. When only the drag or rotate
+ * override changed (`inputsUnchanged`), just the previously and the newly overridden items' ranges are; otherwise all.
+ */
+export function rangesToRewrite(
+  inputsUnchanged: boolean,
+  ranges: ReadonlyMap<string, [number, number]>,
+  prevId: string | null,
+  nextId: string | null
+): 'all' | [number, number][] {
+  if (!inputsUnchanged) return 'all'
+  const out: [number, number][] = []
+  for (const id of new Set([prevId, nextId])) {
+    const r = id === null ? undefined : ranges.get(id)
+    if (r !== undefined) out.push(r)
+  }
+  return out.sort((a, b) => a[0] - b[0])
 }

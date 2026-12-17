@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { MeshStandardMaterial, type BufferGeometry } from 'three'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { snapPoint, type Point } from '../plot/geometry'
 import { itemLayout, plantBaseHeight } from '../objects/ground'
@@ -6,10 +7,11 @@ import { newObjectFor } from '../objects/catalogue'
 import { conflicts, footprintsOf } from '../objects/placement'
 import type { CatalogueId } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
-import { itemParts } from './itemParts'
+import { itemParts, type PartMaterial, type PartShape } from './itemParts'
+import { MATERIAL_COLOURS, unitGeometry } from './itemLooks'
 import { plantInstanceTransform } from './objectInstances'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
-import { INVALID_COLOUR, noRaycast, STEM_COLOUR, WOOD_COLOUR } from './objectInteraction'
+import { INVALID_COLOUR, noRaycast, STEM_COLOUR } from './objectInteraction'
 import { pickSurface } from './pickSurface'
 import { useDesign, useEdges, useTerrain } from './useDesign'
 
@@ -47,19 +49,44 @@ export function PlaceTool() {
         <planeGeometry args={[200, 200]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-      {cursor !== null && <Preview kind={kind} at={cursor} />}
+      {cursor !== null && <PlacePreview id={kind} at={cursor} />}
     </group>
   )
 }
 
-/** The object to place, drawn see-through at `at`; red where it can't go. Never takes pointer events. */
-function Preview({ kind, at }: { kind: CatalogueId; at: Point }) {
+const SHAPES: PartShape[] = ['box', 'cylinder', 'cone', 'gable']
+
+/** The catalogue entry `id`, drawn see-through at `at`; red where it can't go. Never takes pointer events. */
+export function PlacePreview({ id, at }: { id: CatalogueId; at: Point }) {
   const design = useDesign()
   const terrain = useTerrain()
   const edges = useEdges()
   const footprints = useMemo(() => footprintsOf(terrain, edges), [terrain, edges])
-  const object = useMemo(() => newObjectFor(kind, 'preview', 0, at), [kind, at])
+  const object = useMemo(() => newObjectFor(id, 'preview', 0, at), [id, at])
   const blocked = useMemo(() => conflicts(design, edges, object, undefined, footprints).length > 0, [design, edges, object, footprints])
+  // The same unit shapes the items are drawn with, made once per preview.
+  const geometries = useMemo(
+    () => Object.fromEntries(SHAPES.map((s) => [s, unitGeometry(s)])) as Record<PartShape, BufferGeometry>,
+    []
+  )
+  useLayoutEffect(() => () => Object.values(geometries).forEach((g) => g.dispose()), [geometries])
+  // One see-through material per part material, all red while blocked.
+  const materials = useMemo(
+    () =>
+      Object.fromEntries(
+        (Object.keys(MATERIAL_COLOURS) as PartMaterial[]).map((m) => [
+          m,
+          new MeshStandardMaterial({
+            color: blocked ? INVALID_COLOUR : MATERIAL_COLOURS[m],
+            transparent: true,
+            opacity: PREVIEW_OPACITY,
+            depthWrite: false
+          })
+        ])
+      ) as Record<PartMaterial, MeshStandardMaterial>,
+    [blocked]
+  )
+  useLayoutEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials])
 
   const material = (colour: string) => (
     <meshStandardMaterial color={blocked ? INVALID_COLOUR : colour} transparent opacity={PREVIEW_OPACITY} depthWrite={false} />
@@ -88,21 +115,19 @@ function Preview({ kind, at }: { kind: CatalogueId; at: Point }) {
     )
   }
 
-  // Only box parts exist so far (the bench); other shapes are drawn here once their items are.
-  const boxes = itemParts(object, itemLayout(design, edges, object)).filter((p) => p.shape === 'box')
+  const parts = itemParts(object, itemLayout(design, edges, object))
   return (
     <group>
-      {boxes.map((b, i) => (
+      {parts.map((p, i) => (
         <mesh
           key={i}
-          position={[b.position.x, b.position.y, b.position.z]}
-          rotation-y={b.rotationY}
-          scale={[b.scale.x, b.scale.y, b.scale.z]}
+          geometry={geometries[p.shape]}
+          material={materials[p.material]}
+          position={[p.position.x, p.position.y, p.position.z]}
+          rotation-y={p.rotationY}
+          scale={[p.scale.x, p.scale.y, p.scale.z]}
           raycast={noRaycast}
-        >
-          <boxGeometry />
-          {material(WOOD_COLOUR)}
-        </mesh>
+        />
       ))}
     </group>
   )

@@ -7,14 +7,12 @@ import { itemAlong } from '../objects/items'
 import { conflicts, footprintsOf, noWorse } from '../objects/placement'
 import type { Item } from '../objects/types'
 import { designOf, usePlotStore } from '../state/plotStore'
-import { DRAG_THRESHOLD_PX, ringHeight, ringRotation } from './objectDrag'
+import { DRAG_THRESHOLD_PX, ringHeight, ringRadius, ringRotation } from './objectDrag'
 import { rayFromPointer, startPointerSession, type Controls, type ObjectOverride } from './objectInteraction'
 import { useEdges, useTerrain } from './useDesign'
 
 const RING_COLOUR = '#f28c28'
 const RING_ACTIVE = '#d9480f'
-/** The ring sits this far beyond the item's half size. */
-const RING_GAP = 0.3
 /** Ring band width and knob radius as a fraction of camera distance (perspective) or visible width (orthographic). */
 const WIDTH_FACTOR = 0.012
 const MIN_WIDTH = 0.06
@@ -25,7 +23,7 @@ function ringGeometry(radius: number, width: number): RingGeometry {
 }
 
 /**
- * A flat ring around the selected item. Drag it to turn the item in 15° steps (preview via `onPreview`);
+ * A flat ring around the selected item, of any type. Drag it to turn the item in 15° steps (preview via `onPreview`);
  * release sets the rotation (one undo step), or the store refuses and says why. Escape or a lost pointer cancels.
  */
 export function RotateRing({ override, onPreview }: {
@@ -59,7 +57,7 @@ function Ring({ item, override, onPreview }: {
 
   const centre: Point = override?.position ?? item.position
   const rotation = override?.rotation ?? item.rotation
-  const radius = Math.max(item.width, item.depth) / 2 + RING_GAP
+  const radius = ringRadius(item)
   // At the preview position during a drag, so the ring follows the item across terrace levels.
   const y = useMemo(
     () => ringHeight(terrain, edges, item, override === null ? null : { position: centre, rotation }),

@@ -4,7 +4,7 @@ import { newItem } from '../objects/items'
 import type { Item } from '../objects/types'
 import { deriveEdges } from '../terrain/edges'
 import { fixtureDesign, patio } from '../walk/fixtures'
-import { dragOutcome, pointerAngle, RING_LIFT, ringHeight, ringRotation, snapAngle } from './objectDrag'
+import { dragOutcome, pointerAngle, RING_GAP, RING_LIFT, ringHeight, ringRadius, ringRotation, snapAngle } from './objectDrag'
 
 describe('dragOutcome', () => {
   const start = { x: 1, z: 1 }
@@ -90,5 +90,23 @@ describe('ringHeight', () => {
     const y = ringHeight(d, edges, bench, { position: onPatio })
     expect(y).toBeCloseTo(groundUnder({ ...bench, position: onPatio }) + RING_LIFT)
     expect(Math.abs(y - ringHeight(d, edges, bench, null))).toBeGreaterThan(0.05)
+  })
+})
+
+describe('the rotate ring for every item type', () => {
+  const d = fixtureDesign([patio()])
+  const edges = deriveEdges(d)
+
+  it('sits just above the base of a pergola and a shed', () => {
+    for (const t of ['pergola', 'shed'] as const) {
+      const item: Item = { ...newItem(t, 'i1', 1, { x: 2, z: 2 }), rotation: 45 }
+      expect(ringHeight(d, edges, item, null), t).toBeCloseTo(itemLayout(d, edges, item).baseY + RING_LIFT)
+    }
+  })
+
+  it('reaches beyond the longer side of the item', () => {
+    const pergola: Item = { ...newItem('pergola', 'i1', 1, { x: 2, z: 2 }), width: 3, depth: 4.2 }
+    expect(ringRadius(pergola)).toBeCloseTo(2.1 + RING_GAP)
+    expect(ringRadius({ ...pergola, width: 5 })).toBeCloseTo(2.5 + RING_GAP)
   })
 })

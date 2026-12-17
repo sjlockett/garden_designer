@@ -54,3 +54,11 @@ export function ringHeight(
   const shown = preview === null ? item : { ...item, position: preview.position, rotation: preview.rotation ?? item.rotation }
   return itemLayout(terrain, edges, shown).baseY + RING_LIFT
 }
+
+/** The rotate ring sits this far beyond the item's half size. */
+export const RING_GAP = 0.3
+
+/** Radius of the rotate ring around `item`: clear of its longer side, for any item type. */
+export function ringRadius(item: Pick<Item, 'width' | 'depth'>): number {
+  return Math.max(item.width, item.depth) / 2 + RING_GAP
+}

@@ -5,7 +5,7 @@ import type { Item, ItemType } from '../objects/types'
 import { deriveEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
 import { fixtureDesign } from '../walk/fixtures'
-import { itemParts, type ItemPart } from './itemParts'
+import { batchParts, itemParts, rangesToRewrite, type ItemPart } from './itemParts'
 
 describe('itemParts', () => {
   describe('bench parts match the M4 benchPartTransforms', () => {
@@ -201,11 +201,130 @@ describe('itemParts', () => {
     expect(new Set(parts('summerhouse').map((p) => p.material))).toEqual(new Set(['glass', 'paint', 'roof', 'stone']))
   })
 
-  it('every structure has a door standing proud of its front (local -z) face', () => {
-    for (const t of ['shed', 'greenhouse', 'summerhouse'] as const) {
+  it('the shed and summerhouse have a door standing proud of their front (local -z) face', () => {
+    for (const t of ['shed', 'summerhouse'] as const) {
       const item = newItem(t, 'i1', 1, { x: 0, z: 0 })
       const parts = itemParts(item, uneven([0, 0, 0, 0, 0]))
       expect(parts.some((p) => p.position.z - p.scale.z / 2 < -item.depth / 2 - 1e-6 && p.scale.y > 1.5), t).toBe(true)
     }
+  })
+
+  /** A part's centre in the item's own frame (x along the width, z across the depth), undoing its turn. */
+  const local = (item: Item, p: ItemPart) => {
+    const t = (item.rotation * Math.PI) / 180
+    const dx = p.position.x - item.position.x
+    const dz = p.position.z - item.position.z
+    return { x: dx * Math.cos(t) - dz * Math.sin(t), z: dx * Math.sin(t) + dz * Math.cos(t) }
+  }
+  /** Tall parts whose centres stand outside the item's walls: its door and door frame. */
+  const doorParts = (item: Item) =>
+    itemParts(item, uneven([0, 0, 0, 0, 0])).filter((p) => {
+      const l = local(item, p)
+      return p.scale.y > 1.5 && (Math.abs(l.x) > item.width / 2 || Math.abs(l.z) > item.depth / 2)
+    })
+
+  it('puts the greenhouse door on its -x gable end and the shed door on its -z front, at any rotation', () => {
+    for (const rotation of [0, 70]) {
+      const gh = { ...newItem('greenhouse', 'i1', 1, { x: 1, z: 2 }), rotation }
+      const ghDoor = doorParts(gh)
+      expect(ghDoor.length).toBeGreaterThan(0)
+      for (const p of ghDoor) {
+        const l = local(gh, p)
+        expect(l.x).toBeLessThan(-gh.width / 2)
+        expect(Math.abs(l.z)).toBeLessThan(gh.depth / 2)
+      }
+      const shed = { ...newItem('shed', 'i1', 1, { x: 1, z: 2 }), rotation }
+      const shedDoor = doorParts(shed)
+      expect(shedDoor.length).toBeGreaterThan(0)
+      for (const p of shedDoor) {
+        const l = local(shed, p)
+        expect(l.z).toBeLessThan(-shed.depth / 2)
+        expect(Math.abs(l.x)).toBeLessThan(shed.width / 2)
+      }
+    }
+  })
+
+  it('runs every roof ridge along the item width, also when the item is turned', () => {
+    for (const t of ['shed', 'greenhouse', 'summerhouse'] as const) {
+      // Width and depth clearly different, so a swapped scale.x / scale.z shows.
+      const item = { ...newItem(t, 'i1', 1, { x: 1, z: 2 }), width: 3.5, depth: 2, rotation: 60 }
+      const gables = itemParts(item, uneven([0, 0, 0, 0, 0])).filter((p) => p.shape === 'gable')
+      const roof = gables.reduce((a, b) => (top(b) > top(a) ? b : a))
+      // The unit gable's ridge runs along its local x; turned by rotationY about y, local x points to (cos, -sin).
+      const half = roof.scale.x / 2
+      const ends = [-1, 1].map((k) => ({
+        x: roof.position.x + k * half * Math.cos(roof.rotationY),
+        z: roof.position.z - k * half * Math.sin(roof.rotationY)
+      }))
+      // Each ridge end sits over the middle of one end wall: local (±width/2, 0).
+      const a = (item.rotation * Math.PI) / 180
+      ;[-1, 1].forEach((k, i) => {
+        expect(ends[i].x, t).toBeCloseTo(item.position.x + ((k * item.width) / 2) * Math.cos(a))
+        expect(ends[i].z, t).toBeCloseTo(item.position.z - ((k * item.width) / 2) * Math.sin(a))
+      })
+      expect(roof.scale.z, t).toBeGreaterThanOrEqual(item.depth)
+      expect(roof.scale.z, t).toBeLessThan(item.width)
+    }
+  })
+
+  it('lounger back rest is an upright slab at the -x end', () => {
+    const lounger = newItem('lounger', 'i1', 1, { x: 0, z: 0 })
+    const back = itemParts(lounger, uneven([0, 0, 0, 0]))[2]
+    expect(back.shape).toBe('box')
+    expect(back.scale.x).toBeLessThan(0.2)
+    expect(back.scale.y).toBeGreaterThan(0.3)
+    expect(back.position.x - back.scale.x / 2).toBeCloseTo(-lounger.width / 2, 1)
+  })
+
+  it('shed window is a dark inset, not glass', () => {
+    const parts = itemParts(newItem('shed', 'i1', 1, { x: 0, z: 0 }), uneven([0, 0, 0, 0, 0]))
+    expect(parts.some((p) => p.material === 'glass')).toBe(false)
+    expect(parts[parts.length - 1].material).toBe('metal')
+  })
+})
+
+describe('batchParts', () => {
+  const part = (shape: ItemPart['shape'], material: ItemPart['material']): ItemPart => ({
+    shape,
+    material,
+    position: { x: 0, y: 0, z: 0 },
+    rotationY: 0,
+    scale: { x: 1, y: 1, z: 1 }
+  })
+
+  it("batchParts records each item's contiguous range per key", () => {
+    const a = [part('box', 'wood'), part('box', 'wood'), part('gable', 'roof')]
+    const b = [part('box', 'wood'), part('cone', 'fabric')]
+    const c = [part('box', 'wood'), part('box', 'wood'), part('box', 'wood'), part('gable', 'roof')]
+    const batches = batchParts([{ id: 'a', parts: a }, { id: 'b', parts: b }, { id: 'c', parts: c }])
+    expect([...batches.keys()]).toEqual(['box/wood', 'gable/roof', 'cone/fabric'])
+    const wood = batches.get('box/wood')!
+    expect(wood.parts).toEqual([a[0], a[1], b[0], c[0], c[1], c[2]])
+    expect(wood.owners).toEqual(['a', 'a', 'b', 'c', 'c', 'c'])
+    expect([...wood.ranges]).toEqual([['a', [0, 2]], ['b', [2, 1]], ['c', [3, 3]]])
+    const roof = batches.get('gable/roof')!
+    expect(roof.owners).toEqual(['a', 'c'])
+    expect([...roof.ranges]).toEqual([['a', [0, 1]], ['c', [1, 1]]])
+    expect([...batches.get('cone/fabric')!.ranges]).toEqual([['b', [0, 1]]])
+  })
+})
+
+describe('rangesToRewrite', () => {
+  const ranges = new Map<string, [number, number]>([['a', [0, 2]], ['b', [2, 1]], ['c', [3, 3]]])
+
+  it('rangesToRewrite returns only the previous and next override ranges when inputs are unchanged', () => {
+    expect(rangesToRewrite(true, ranges, null, 'c')).toEqual([[3, 3]])
+    expect(rangesToRewrite(true, ranges, 'c', 'c')).toEqual([[3, 3]])
+    expect(rangesToRewrite(true, ranges, 'c', 'a')).toEqual([[0, 2], [3, 3]])
+    expect(rangesToRewrite(true, ranges, 'b', null)).toEqual([[2, 1]])
+    // Ids with no parts in this batch (a plant, or an item with no part of this key) rewrite nothing.
+    expect(rangesToRewrite(true, ranges, 'p1', 'x')).toEqual([])
+    expect(rangesToRewrite(true, ranges, null, null)).toEqual([])
+  })
+
+  it("rangesToRewrite returns 'all' when inputs changed", () => {
+    expect(rangesToRewrite(false, ranges, null, 'c')).toBe('all')
+    expect(rangesToRewrite(false, ranges, 'a', 'a')).toBe('all')
+    expect(rangesToRewrite(false, ranges, null, null)).toBe('all')
   })
 })

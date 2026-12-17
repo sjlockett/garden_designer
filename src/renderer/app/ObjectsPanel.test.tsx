@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { initialPlotState, usePlotStore } from '../state/plotStore'
+import type { CatalogueId } from '../objects/types'
 import { ObjectsPanel } from './ObjectsPanel'
 import { Toolbar } from './Toolbar'
 
@@ -147,5 +148,74 @@ describe('Toolbar undo and redo', () => {
     render(<Toolbar version="" />)
     store().startPlacing('shrub')
     expect((screen.getByTestId('walk') as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe('ObjectFields per type', () => {
+  const placeAndSelect = (id: CatalogueId, at = { x: 0, z: 0 }) => {
+    store().startPlacing(id)
+    store().placeObject(at)
+    store().stopPlacing()
+    const o = store().objects[store().objects.length - 1]
+    store().selectObject(o.id)
+    return o
+  }
+
+  it('a selected table shows Width and Depth but not Height', () => {
+    placeAndSelect('table', { x: 3, z: 1 })
+    render(<ObjectsPanel />)
+    expect(screen.getByTestId('item-width')).toBeTruthy()
+    expect(screen.getByTestId('item-depth')).toBeTruthy()
+    expect(screen.queryByTestId('item-height')).toBeNull()
+  })
+
+  it('a selected chair shows its fixed size and no size fields', () => {
+    placeAndSelect('chair', { x: 3, z: 1 })
+    render(<ObjectsPanel />)
+    expect(screen.getByTestId('item-size').textContent).toBe('0.50 × 0.55 m')
+    expect(screen.queryByTestId('item-width')).toBeNull()
+    expect(screen.queryByTestId('item-depth')).toBeNull()
+    expect(screen.queryByTestId('item-height')).toBeNull()
+  })
+
+  it('a selected parasol shows Diameter', () => {
+    placeAndSelect('parasol', { x: 3, z: 1 })
+    render(<ObjectsPanel />)
+    expect(screen.getByText('Diameter')).toBeTruthy()
+    expect(screen.getByTestId('item-width')).toBeTruthy()
+    expect(screen.queryByTestId('item-depth')).toBeNull()
+  })
+
+  it('a selected shed shows Width, Depth and Height', () => {
+    placeAndSelect('shed', { x: 3, z: 1 })
+    render(<ObjectsPanel />)
+    expect(screen.getByTestId('item-width')).toBeTruthy()
+    expect(screen.getByTestId('item-depth')).toBeTruthy()
+    expect(screen.getByTestId('item-height')).toBeTruthy()
+  })
+
+  it('changing Form to tree updates the plant', async () => {
+    const user = userEvent.setup()
+    store().selectObject(store().objects[1].id)
+    render(<ObjectsPanel />)
+    const select = screen.getByTestId('plant-form') as HTMLSelectElement
+    expect(select.value).toBe('shrub')
+    await user.selectOptions(select, 'tree')
+    expect(store().objects[1]).toMatchObject({ form: 'tree' })
+  })
+
+  it('refused width reverts the field', async () => {
+    const user = userEvent.setup()
+    // bench at (1,1) is 1.5 wide; a table beside it, widened into it, is refused
+    const table = placeAndSelect('table', { x: 3, z: 1 })
+    render(<ObjectsPanel />)
+    const input = screen.getByTestId('item-width') as HTMLInputElement
+    const before = input.value
+    await user.clear(input)
+    await user.type(input, '3 m{Enter}')
+    expect(store().objects.find((o) => o.id === table.id)).toMatchObject({ width: 1.6 })
+    expect(store().notice).toBeTruthy()
+    expect(input.value).toBe(before)
+    expect(input.className).toBe('invalid')
   })
 })

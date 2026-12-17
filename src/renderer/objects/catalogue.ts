@@ -31,5 +31,5 @@ export function sizeLabel(id: CatalogueId): string {
   const { size, round } = ITEM_SPECS[id]
   if (round) return `${formatLength(size.width)} across`
   const { width: w, depth: d } = size
-  return w >= 1 && d >= 1 ? `${w.toFixed(2)} × ${d.toFixed(2)} m` : `${formatLength(w)} × ${formatLength(d)}`
+  return `${w.toFixed(2)} × ${d.toFixed(2)} m`
 }

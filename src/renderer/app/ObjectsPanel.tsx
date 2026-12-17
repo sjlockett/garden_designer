@@ -1,7 +1,11 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { usePlotStore } from '../state/plotStore'
-import type { CatalogueId, GardenObject } from '../objects/types'
+import type { GardenObject, Item, PlantForm } from '../objects/types'
 import { LengthInput } from './LengthInput'
+import { CataloguePanel } from './CataloguePanel'
+import { sizeLabel } from '../objects/catalogue'
+import { ITEM_SPECS } from '../objects/items'
+import { PLANT_FORMS } from '../objects/plant'
 
 const NOT_ACCEPTED = 'That value was not accepted'
 
@@ -57,23 +61,42 @@ function DegreesInput(props: { value: number; onCommit: (degrees: number) => boo
   )
 }
 
-function PlaceButton({ kind, label }: { kind: CatalogueId; label: string }) {
-  const pressed = usePlotStore((s) => s.mode === 'place' && s.placeId === kind)
+function ItemSizeFields({ object }: { object: Item }) {
+  const { id } = object
+  const spec = ITEM_SPECS[object.type]
+  const fields = [
+    { key: 'width', label: spec.round ? 'Diameter' : 'Width', testId: 'item-width' },
+    { key: 'depth', label: 'Depth', testId: 'item-depth' },
+    { key: 'height', label: 'Height', testId: 'item-height' },
+  ] as const
+  const shown = fields.filter((f) => spec.editable[f.key] !== undefined && !(spec.round && f.key === 'depth'))
+  if (shown.length === 0) {
+    return (
+      <p className="field" data-testid="item-size">
+        {sizeLabel(object.type)}
+      </p>
+    )
+  }
   return (
-    <button
-      type="button"
-      data-testid={`place-${kind}`}
-      aria-pressed={pressed}
-      className={pressed ? 'active' : ''}
-      onClick={() => (pressed ? usePlotStore.getState().stopPlacing() : usePlotStore.getState().startPlacing(kind))}
-    >
-      {label}
-    </button>
+    <>
+      {shown.map((f) => (
+        <label className="field" key={f.key}>
+          {f.label}
+          <LengthInput
+            key={`${id}-${f.key}-${object[f.key]}`}
+            value={object[f.key]}
+            testId={f.testId}
+            errorTitle={NOT_ACCEPTED}
+            onCommit={(m) => usePlotStore.getState().updateItem(id, { [f.key]: m })}
+          />
+        </label>
+      ))}
+    </>
   )
 }
 
 function ObjectFields({ object }: { object: GardenObject }) {
-  const { moveObject, setItemRotation, updatePlant, updateItem, duplicateObject, deleteObject } = usePlotStore.getState()
+  const { moveObject, setItemRotation, updatePlant, duplicateObject, deleteObject } = usePlotStore.getState()
   const { id, position } = object
   return (
     <section className="panel-section">
@@ -118,19 +141,24 @@ function ObjectFields({ object }: { object: GardenObject }) {
               onCommit={(d) => setItemRotation(id, d)}
             />
           </label>
-          <label className="field">
-            Width
-            <LengthInput
-              key={`${id}-w-${object.width}`}
-              value={object.width}
-              testId="item-width"
-              errorTitle={NOT_ACCEPTED}
-              onCommit={(m) => updateItem(id, { width: m })}
-            />
-          </label>
+          <ItemSizeFields object={object} />
         </>
       ) : (
         <>
+          <label className="field">
+            Form
+            <select
+              value={object.form}
+              data-testid="plant-form"
+              onChange={(e) => updatePlant(id, { form: e.target.value as PlantForm })}
+            >
+              {(Object.keys(PLANT_FORMS) as PlantForm[]).map((f) => (
+                <option key={f} value={f}>
+                  {PLANT_FORMS[f].label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="field">
             Height
             <LengthInput
@@ -169,12 +197,7 @@ export function ObjectsPanel() {
   const selected = usePlotStore((s) => s.objects.find((o) => o.id === s.selectedObjectId) ?? null)
   return (
     <>
-      <section className="panel-section">
-        <div className="row">
-          <PlaceButton kind="shrub" label="Shrub" />
-          <PlaceButton kind="bench" label="Bench" />
-        </div>
-      </section>
+      <CataloguePanel />
       {selected && <ObjectFields object={selected} />}
     </>
   )

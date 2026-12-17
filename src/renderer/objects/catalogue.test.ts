@@ -25,6 +25,6 @@ describe('catalogue', () => {
     expect(sizeLabel('shrub')).toBe('1.20 m tall, 1.00 m across')
     expect(sizeLabel('parasol')).toBe('2.70 m across')
     expect(sizeLabel('shed')).toBe('2.40 × 1.80 m')
-    expect(sizeLabel('chair')).toBe('50 cm × 55 cm')
+    expect(sizeLabel('chair')).toBe('0.50 × 0.55 m')
   })
 })

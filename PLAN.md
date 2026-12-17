@@ -196,13 +196,13 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - End-to-end tests: `e2e/objects.spec.ts`; performance check: `e2e/perf.spec.ts`.
   - Design: `docs/superpowers/specs/2026-12-10-placement-design.md`. Plan: `docs/superpowers/plans/2026-12-10-m4-placement.md`.
   - **Must handle in later milestones:**
-    - M5: new object types each need their own footprint for placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`), and probably rotation for plants once their shapes stop being round.
+    - M5: done for single items in part (a) (each item type has its own footprints in `objects/items.ts`). Still to do in parts (b) and (c): beds, paths, fences, walls and hedging need their outlines in the placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`). Plants may need rotation once their shapes stop being round.
     - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`) past the loaded ids. Use it for file load. Undo history isn't saved.
   - Deferred polish from review:
     - A flagged object may be moved from one wall onto another (the "no worse" rule compares kinds of conflict, not which wall or bench).
     - The test hooks (`window.__gardenTest`, including the stress-garden loader) are present in every build.
     - A refused placement still uses up an id number, so ids can skip (p3, then p5).
-    - Dragging or rotating a bench still redraws all 300 benches on each move (plants already redraw only the dragged one).
+    - ~~Dragging or rotating a bench still redraws all 300 benches on each move.~~ Fixed in M5 part (a): only the moved item's instances are rewritten.
     - Object names can be left empty.
     - A typed rotation that isn't a multiple of 15° jumps to the nearest 15° when you use the ring.
     - Releasing the mouse outside the window during a drag finishes the drag rather than cancelling it.
@@ -214,7 +214,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Every item can be moved, rotated with the ring and duplicated. The Objects tab shows the fields each type allows: width for a bench, width and depth for a table, size across for a parasol, and width, depth and height for structures. A plant's form can be changed after placing it.
   - Placement rules: chairs may tuck under a table and a parasol may stand in one. Furniture and plants may stand under a pergola, but a shed, greenhouse or summerhouse can't overlap one. Plants may stand under a parasol's canopy, away from its pole. Furniture stays level with its legs reaching the ground; structures sit on a base that fills any slope beneath them.
   - Walk mode: furniture and structures block you by their solid parts. You can walk under a pergola (between its posts) and under a parasol (around its pole), but not through a shed.
-  - Speed: the test garden is now 2,000 plants of all four forms and 300 mixed benches, tables, chairs and parasols. On the development PC it ran at 165 fps in the orbit, top and walk views (the screen's full rate), and a store edit took 3.4 ms (moving an object) and 4.7 ms (changing a terrace). Run `npm run test:perf` to check.
+  - Speed: the test garden is now 2,000 plants of all four forms and 300 mixed benches, tables, chairs and parasols. On the development PC it ran at 126–165 fps in the orbit, top and walk views (the screen's full rate at the time), and an edit (moving an item, timed in the running app) took at most 5.2–5.9 ms; the check asserts under 10 ms. The longest frame while dragging an item, including the redraw, was about 16 ms; that isn't asserted. Run `npm run test:perf` to check.
   - End-to-end tests: `e2e/catalogue.spec.ts` (and the older `e2e/objects.spec.ts`); performance check: `e2e/perf.spec.ts`.
   - Design: `docs/superpowers/specs/2026-12-14-catalogue-design.md`. Plan: `docs/superpowers/plans/2026-12-14-m5a-catalogue.md`.
   - Deferred polish from review:

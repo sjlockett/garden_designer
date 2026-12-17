@@ -81,26 +81,43 @@ async function dropFromCatalogue(id: string, x: number, z: number) {
   await page.getByTestId(`place-${id}`).dragTo(canvas, { targetPosition: { x: p.x - box.x, y: p.y - box.y } })
 }
 
-/** Walk forward from the start spot (just outside the back door, facing +z) for `ms`, and return where the camera ends. */
-async function walkForward(ms: number): Promise<number> {
+const cameraZ = () => page.evaluate(() => (window as unknown as { __gardenCamera: { z: number } }).__gardenCamera.z)
+
+/**
+ * Walk forward from the start spot (just outside the back door, facing +z) until `done(z)` holds for the camera's z,
+ * polling rather than waiting a fixed time, and return where the camera ends.
+ */
+async function walkForwardUntil(done: (z: number, previous: number) => boolean): Promise<number> {
   await page.keyboard.press('w')
-  await expect(page.getByTestId('walk-overlay')).toBeVisible()
+  const overlay = page.getByTestId('walk-overlay')
+  await expect(overlay).toBeVisible()
   await page.waitForFunction(() => {
     const c = (window as unknown as { __gardenCamera: { z: number } }).__gardenCamera
     return Math.abs(c.z + 3.5) < 0.1
   })
   await page.keyboard.down('ArrowUp')
-  await page.waitForTimeout(ms)
+  let previous = await cameraZ()
+  await expect
+    .poll(
+      async () => {
+        const z = await cameraZ()
+        const ok = done(z, previous)
+        previous = z
+        return ok
+      },
+      { intervals: [250], timeout: 20_000 }
+    )
+    .toBe(true)
   await page.keyboard.up('ArrowUp')
-  const z = await page.evaluate(() => (window as unknown as { __gardenCamera: { z: number } }).__gardenCamera.z)
-  // Leave walk mode.
+  const z = await cameraZ()
+  // Leave walk mode; if Esc only released the mouse, finish leaving it.
   await page.keyboard.press('Escape')
-  const overlay = page.getByTestId('walk-overlay')
-  if (await overlay.isVisible()) {
-    await page.waitForTimeout(300)
-    if (await overlay.isVisible()) await page.evaluate(() => document.exitPointerLock())
+  try {
+    await expect(overlay).toBeHidden({ timeout: 1000 })
+  } catch {
+    await page.evaluate(() => document.exitPointerLock())
+    await expect(overlay).toBeHidden()
   }
-  await expect(overlay).toBeHidden()
   return z
 }
 
@@ -197,7 +214,8 @@ test('walking into a shed stops the walker; walking under the pergola does not',
   await expect.poll(count).toBe(1)
   await page.keyboard.press('Escape') // stop placing
   await page.keyboard.press('Escape') // deselect
-  const blocked = await walkForward(2000)
+  // Walk until the walker has moved and then stopped (no progress over one poll interval).
+  const blocked = await walkForwardUntil((z, previous) => z > -3.3 && Math.abs(z - previous) < 0.001)
   expect(blocked).toBeGreaterThan(-3.5) // it did walk
   expect(blocked).toBeLessThanOrEqual(-1.4 - 0.25 + 0.01)
 
@@ -208,6 +226,7 @@ test('walking into a shed stops the walker; walking under the pergola does not',
   await expect.poll(count).toBe(1)
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
-  const through = await walkForward(3000)
-  expect(through).toBeGreaterThan(0) // out past the pergola's far side
+  // Walk until out past the pergola's far side (z = 0); the poll times out if a post or beam stops the walker.
+  const through = await walkForwardUntil((z) => z > 0.3)
+  expect(through).toBeGreaterThan(0)
 })

@@ -54,6 +54,34 @@ async function fps(): Promise<number> {
 
 const overlay = () => page.getByTestId('walk-overlay')
 
+const MAX_EDIT_MS = 10
+
+test('an edit in the running app takes under 10 ms', async () => {
+  // Drag an item 1 m in 30 steps, one store edit per frame, as a real drag does. Times each edit call (the store's
+  // conflict checks and its listeners), and logs the longest frame while dragging (which includes the redraw).
+  const { slowest, longestFrame } = await page.evaluate(async () => {
+    type Store = { getState(): { objects: { id: string; kind: string; position: { x: number; z: number } }[]; moveObject(id: string, p: { x: number; z: number }, o: { snap: boolean }): boolean } }
+    const store = (window as unknown as { __gardenTest: { store: Store } }).__gardenTest.store
+    const item = store.getState().objects.find((o) => o.kind === 'item')!
+    const frame = () => new Promise<number>((r) => requestAnimationFrame(r))
+    let slowest = 0
+    let longestFrame = 0
+    let last = await frame()
+    for (let i = 1; i <= 30; i++) {
+      const t0 = performance.now()
+      // Back and forth along x within its own cell, so every step is allowed.
+      const ok = store.getState().moveObject(item.id, { x: item.position.x + 0.01 * (i % 2), z: item.position.z }, { snap: false })
+      slowest = Math.max(slowest, ok ? performance.now() - t0 : Infinity)
+      const now = await frame()
+      longestFrame = Math.max(longestFrame, now - last)
+      last = now
+    }
+    return { slowest, longestFrame }
+  })
+  console.log(`PERF edit: slowest ${slowest.toFixed(1)} ms, longest frame while dragging ${longestFrame.toFixed(1)} ms`)
+  expect(slowest).toBeLessThan(MAX_EDIT_MS)
+})
+
 test('orbit view holds the frame rate', async () => {
   await page.waitForTimeout(1000) // let the first frames with the new objects settle
   const f = await fps()

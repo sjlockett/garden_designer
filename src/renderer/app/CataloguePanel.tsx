@@ -1,5 +1,5 @@
 import { usePlotStore } from '../state/plotStore'
-import { CATALOGUE, labelOf, sizeLabel } from '../objects/catalogue'
+import { CATALOGUE, catalogueDragType, labelOf, sizeLabel } from '../objects/catalogue'
 import type { CatalogueId } from '../objects/types'
 
 function CatalogueButton({ id }: { id: CatalogueId }) {
@@ -12,6 +12,10 @@ function CatalogueButton({ id }: { id: CatalogueId }) {
       className={pressed ? 'active' : ''}
       title={sizeLabel(id)}
       draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(catalogueDragType(id), id)
+        e.dataTransfer.effectAllowed = 'copy'
+      }}
       onClick={() => (pressed ? usePlotStore.getState().stopPlacing() : usePlotStore.getState().startPlacing(id))}
     >
       {labelOf(id)}

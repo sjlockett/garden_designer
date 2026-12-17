@@ -13,6 +13,7 @@ import { TestProbe } from './TestProbe'
 import { PlantsMesh } from './PlantsMesh'
 import { ItemsMesh } from './ItemsMesh'
 import { PlaceTool } from './PlaceTool'
+import { CatalogueDrop } from './CatalogueDrop'
 import { RotateRing } from './RotateRing'
 import { useObjectDrag } from './useObjectDrag'
 import type { ObjectOverride } from './objectInteraction'
@@ -30,6 +31,7 @@ function Objects() {
       <ItemsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
       {mode === 'select' && view !== 'walk' && <RotateRing override={override} onPreview={setRingOverride} />}
       {mode === 'place' && view !== 'walk' && <PlaceTool />}
+      {view !== 'walk' && <CatalogueDrop />}
     </>
   )
 }

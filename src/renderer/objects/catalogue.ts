@@ -33,3 +33,17 @@ export function sizeLabel(id: CatalogueId): string {
   const { width: w, depth: d } = size
   return `${w.toFixed(2)} × ${d.toFixed(2)} m`
 }
+
+const DRAG_PREFIX = 'application/x-garden-'
+
+/** The drag data type that carries a catalogue id. In the type name because `dataTransfer` data can't be read during `dragover`. */
+export const catalogueDragType = (id: CatalogueId): string => `${DRAG_PREFIX}${id}`
+
+export function catalogueIdFromTypes(types: readonly string[]): CatalogueId | null {
+  const all = CATALOGUE.flatMap((g) => g.ids)
+  for (const t of types) {
+    const id = all.find((i) => t === catalogueDragType(i))
+    if (id !== undefined) return id
+  }
+  return null
+}

@@ -926,6 +926,44 @@ describe('objects', () => {
     expect(store().canUndo()).toBe(false)
   })
 
+  describe('dropObject', () => {
+    it('dropObject places and selects a shed', () => {
+      expect(store().dropObject('shed', { x: 3.2, z: 2.1 })).toBe(true)
+      expect(obj()).toMatchObject({ kind: 'item', type: 'shed', position: { x: 3, z: 2 } })
+      expect(store().selectedObjectId).toBe(obj().id)
+      expect(store().selectedTerraceId).toBeNull()
+      expect(store().mode).toBe('select')
+    })
+
+    it('dropObject is refused while drawing, walking or confirming', () => {
+      const refused = (patch: object) => {
+        usePlotStore.setState({ ...initialPlotState(), ...patch })
+        expect(store().dropObject('shed', { x: 3, z: 2 })).toBe(false)
+      }
+      refused({ mode: 'draw-plot' })
+      refused({ mode: 'draw-terrace' })
+      refused({ view: 'walk' })
+      refused({ pendingBoundary: { removes: ['Patio'] } })
+      expect(store().objects).toEqual([])
+      expect(store().notice).toBeNull()
+    })
+
+    it('dropObject on a wall refuses with the wall message', () => {
+      drawTerrace(patio)
+      store().updateTerrace(store().terraces[0].id, { height: 0.3 })
+      expect(store().dropObject('shrub', { x: -2, z: -1 })).toBe(false)
+      expect(store().notice).toBe('That spot is on a retaining wall.')
+      expect(store().objects).toEqual([])
+    })
+
+    it('undo removes a dropped item in one step', () => {
+      store().dropObject('shed', { x: 3, z: 2 })
+      expect(store().undo()).toBe(true)
+      expect(store().objects).toEqual([])
+      expect(store().selectedObjectId).toBeNull()
+    })
+  })
+
   it('placeObject does nothing outside place mode', () => {
     expect(store().placeObject({ x: 0, z: 0 })).toBe(false)
     expect(store().objects).toEqual([])

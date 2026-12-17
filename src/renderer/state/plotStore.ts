@@ -111,6 +111,8 @@ export type PlotActions = {
   stopPlacing(): void
   /** Add an object of the place kind at the snapped point. Refused (false, with a notice) on a conflict; stays in place mode. */
   placeObject(p: Point): boolean
+  /** Add an object of `id` at the snapped point, from a catalogue drag, and select it. Refused (false) while drawing, walking or confirming a boundary, and (false, with a notice) on a conflict; the mode is unchanged. */
+  dropObject(id: CatalogueId, p: Point): boolean
   selectObject(id: string | null): void
   /**
    * The edits below are accepted when the object gains no new conflict (an object already in the way may stay so)
@@ -582,6 +584,20 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         return false
       }
       edit({ objects: [...s.objects, o] })
+      return true
+    },
+
+    dropObject(id, p) {
+      const s = get()
+      if (s.mode === 'draw-plot' || s.mode === 'draw-terrace' || s.view === 'walk' || s.pendingBoundary !== null) return false
+      const o = makeObject(id, snapPoint(p, s.snapStep))
+      const design = designOf(s)
+      const found = conflicts(design, edgesFor(design), o)
+      if (found.length > 0) {
+        set({ notice: conflictNotice(design, o, found[0]) })
+        return false
+      }
+      edit({ objects: [...s.objects, o], selectedObjectId: o.id, selectedTerraceId: null })
       return true
     },
 

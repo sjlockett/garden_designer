@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE, catalogueIdOf, labelOf, newObjectFor, sizeLabel } from './catalogue'
+import { CATALOGUE, catalogueDragType, catalogueIdFromTypes, catalogueIdOf, labelOf, newObjectFor, sizeLabel } from './catalogue'
 import type { CatalogueId } from './types'
 
 const P = { x: 1, z: 2 }
@@ -26,5 +26,14 @@ describe('catalogue', () => {
     expect(sizeLabel('parasol')).toBe('2.70 m across')
     expect(sizeLabel('shed')).toBe('2.40 × 1.80 m')
     expect(sizeLabel('chair')).toBe('0.50 × 0.55 m')
+  })
+})
+
+describe('catalogue drag types', () => {
+  it('catalogueIdFromTypes finds the id among other types and ignores unknown ones', () => {
+    expect(catalogueDragType('shed')).toBe('application/x-garden-shed')
+    expect(catalogueIdFromTypes(['text/plain', 'application/x-garden-shed'])).toBe('shed')
+    expect(catalogueIdFromTypes(['text/plain', 'application/x-garden-dragon'])).toBeNull()
+    expect(catalogueIdFromTypes([])).toBeNull()
   })
 })

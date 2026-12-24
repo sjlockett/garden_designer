@@ -533,7 +533,7 @@ describe('walk mode', () => {
   })
 
   it('enterWalk is refused while a boundary change awaits confirmation', () => {
-    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'] } })
+    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'], replaces: false } })
     expect(store().enterWalk()).toBe(false)
     expect(store().view).toBe('orbit')
   })
@@ -1253,7 +1253,7 @@ describe('objects', () => {
   })
 
   it('startPlacing is refused while a boundary change awaits confirmation', () => {
-    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'] } })
+    usePlotStore.setState({ pendingBoundary: { boundary: rectangle(6, 6), removes: ['Patio'], replaces: false } })
     store().startPlacing('shrub')
     expect(store().mode).toBe('select')
     expect(store().placeId).toBeNull()

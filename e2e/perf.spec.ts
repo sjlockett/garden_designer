@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { closeApp, launchApp } from './launch'
 
 let app: ElectronApplication
 let page: Page
@@ -11,7 +12,7 @@ const MIN_FPS = 55
 const SECONDS = 5
 
 test.beforeAll(async () => {
-  app = await electron.launch({ args: ['.'] })
+  app = await launchApp()
   page = await app.firstWindow()
   await expect(page.locator('[data-testid="viewport"] canvas')).toBeVisible()
   await page.waitForFunction(() => (window as unknown as { __gardenCamera?: unknown }).__gardenCamera !== undefined)
@@ -31,7 +32,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await app?.close()
+  await closeApp(app)
 })
 
 /** Frames per second: requestAnimationFrame callbacks counted in the page over `SECONDS`. */

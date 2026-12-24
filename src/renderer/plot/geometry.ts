@@ -10,6 +10,13 @@ export type Bounds = { minX: number; maxX: number; minZ: number; maxZ: number }
 export const EPS = 1e-9
 
 /** A width (x) × length (z) rectangle centred on the origin. */
+/** Whether the outline is a plain rectangle in line with the axes, as `rectangle` makes. */
+export function isUprightRectangle(poly: Point[]): boolean {
+  const { minX, maxX, minZ, maxZ } = bounds(poly)
+  const inCorner = (p: Point) => Math.min(p.x - minX, maxX - p.x) < EPS && Math.min(p.z - minZ, maxZ - p.z) < EPS
+  return poly.length === 4 && poly.every(inCorner)
+}
+
 export function rectangle(width: number, length: number): Point[] {
   const w = width / 2
   const l = length / 2

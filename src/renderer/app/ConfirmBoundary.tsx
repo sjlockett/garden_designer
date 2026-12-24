@@ -18,13 +18,16 @@ export function ConfirmBoundary() {
   return (
     <div className="modal-backdrop">
       <div className="modal" role="dialog" aria-modal="true" data-testid="boundary-dialog">
-        <p>This removes {pending.removes.join(' and ')}. Continue?</p>
+        <p>
+          This {[pending.replaces ? 'replaces the shape of your plot' : '', pending.removes.length > 0 ? `removes ${pending.removes.join(' and ')}` : ''].filter(Boolean).join(' and ')}.
+          Continue?
+        </p>
         <div className="modal-actions">
           <button type="button" data-testid="cancel-boundary" onClick={cancelBoundary}>
             Cancel
           </button>
           <button type="button" className="active" data-testid="confirm-boundary" onClick={confirmBoundary}>
-            Remove and continue
+            {pending.removes.length > 0 ? 'Remove and continue' : 'Replace the plot'}
           </button>
         </div>
       </div>

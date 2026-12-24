@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { closeApp, launchApp } from './launch'
 
 let app: ElectronApplication
 let page: Page
@@ -6,7 +7,7 @@ let page: Page
 test.describe.configure({ mode: 'serial' })
 
 async function launch() {
-  app = await electron.launch({ args: ['.'] })
+  app = await launchApp()
   page = await app.firstWindow()
   await expect(page.locator('[data-testid="viewport"] canvas')).toBeVisible()
 }
@@ -14,7 +15,7 @@ async function launch() {
 test.beforeAll(launch)
 
 test.afterAll(async () => {
-  await app?.close()
+  await closeApp(app)
 })
 
 const VIEW_FACTOR = 1.3 // keep in step with src/renderer/scene/fit.ts
@@ -143,7 +144,7 @@ test('a new boundary that strands the patio needs confirmation', async () => {
 
 test('the default house can be resized and its door moved', async () => {
   // A fresh app, so the house is the default one: 10 m wide, door centred, a window either side.
-  await app.close()
+  await closeApp(app)
   await launch()
 
   await page.getByTestId('tab-house').click()

@@ -1,7 +1,8 @@
-import { _electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { closeApp, launchApp } from './launch'
 
 test('nothing in the side panel is cut off at its edge', async () => {
-  const app = await _electron.launch({ args: ['.'] })
+  const app = await launchApp()
   try {
     const page = await app.firstWindow()
     await expect(page.locator('[data-testid="viewport"] canvas')).toBeVisible()
@@ -12,6 +13,6 @@ test('nothing in the side panel is cut off at its edge', async () => {
     }
     await expect(page.getByTestId('place-pergola')).toBeInViewport({ ratio: 1 })
   } finally {
-    await app.close()
+    await closeApp(app)
   }
 })

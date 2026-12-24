@@ -21,7 +21,8 @@ body,
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   padding: 6px 14px;
   background: #f6f7f2;
   border-bottom: 1px solid #d9ddd0;
@@ -188,6 +189,9 @@ input.invalid {
 }
 
 .viewport {
+  /* Shrink with the window: without this the canvas holds the view at its widest. */
+  min-width: 0;
+  overflow: hidden;
   position: relative;
   flex: 1;
   min-height: 0;
@@ -340,6 +344,64 @@ input.invalid {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+dialog.modal {
+  max-width: 420px;
+  color: inherit;
+  border: 0;
+}
+
+dialog.modal::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+dialog.modal > :first-child {
+  margin-top: 0;
+}
+
+dialog.shortcuts {
+  max-width: 640px;
+}
+
+.shortcuts h2 {
+  font-size: 16px;
+}
+
+div.shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 28px;
+  margin-bottom: 14px;
+}
+
+.shortcuts h3 {
+  margin: 8px 0 6px;
+  font-size: 13px;
+}
+
+.shortcuts dl {
+  margin: 0;
+  font-size: 13px;
+}
+
+.shortcuts dl > div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  padding: 3px 0;
+}
+
+.shortcuts dd {
+  margin: 0;
+}
+
+.shortcuts kbd {
+  padding: 1px 5px;
+  font: inherit;
+  font-size: 12px;
+  background: #f0f2ea;
+  border: 1px solid #c5cbb9;
+  border-radius: 4px;
 }
 
 /* Walk mode: the overlay lets clicks through to the canvas (which captures the mouse), except on its button. */

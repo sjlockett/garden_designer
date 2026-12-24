@@ -1,4 +1,5 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { closeApp, launchApp } from './launch'
 
 let app: ElectronApplication
 let page: Page
@@ -6,7 +7,7 @@ let page: Page
 test.describe.configure({ mode: 'serial' })
 
 test.beforeAll(async () => {
-  app = await electron.launch({ args: ['.'] })
+  app = await launchApp()
   page = await app.firstWindow()
   await expect(page.locator('[data-testid="viewport"] canvas')).toBeVisible()
   // Wait for the scene's first frame: a key pressed while the app is still starting is lost.
@@ -26,7 +27,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await app?.close()
+  await closeApp(app)
 })
 
 type Probe = { x: number; y: number; z: number }

@@ -119,7 +119,7 @@ describe('handleShortcut', () => {
     store().selectObject(store().objects[0].id)
     usePlotStore.setState({ dragging: true })
     expect(handleShortcut(key('Escape'), store())).toBe(false)
-    usePlotStore.setState({ dragging: false, pendingBoundary: { boundary: [], removes: [] } })
+    usePlotStore.setState({ dragging: false, pendingBoundary: { boundary: [], removes: [], replaces: false } })
     expect(handleShortcut(key('Escape'), store())).toBe(false)
     usePlotStore.setState({ pendingBoundary: null, mode: 'draw-plot' })
     expect(handleShortcut(key('Escape'), store())).toBe(false)
@@ -130,7 +130,7 @@ describe('handleShortcut', () => {
     placePlant(1, 1)
     const id = store().objects[0].id
     const blockers = [
-      { pendingBoundary: { boundary: [], removes: [] } },
+      { pendingBoundary: { boundary: [], removes: [], replaces: false } },
       { dragging: true },
       { mode: 'draw-plot' as const },
       { mode: 'draw-terrace' as const }

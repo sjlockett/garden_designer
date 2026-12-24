@@ -1,10 +1,11 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { closeApp, launchApp } from './launch'
 
 test('app window opens with a 3D scene', async () => {
-  const app = await electron.launch({ args: ['.'] })
+  const app = await launchApp()
   try {
     const page = await app.firstWindow()
-    await expect(page).toHaveTitle('Garden Designer')
+    await expect(page).toHaveTitle('Untitled garden – Garden Designer')
     await expect(page.getByText('Garden Designer', { exact: true })).toBeVisible()
 
     // The app version comes from the main process via the preload bridge.
@@ -25,6 +26,6 @@ test('app window opens with a 3D scene', async () => {
     await page.waitForTimeout(1000)
     await page.screenshot({ path: 'test-results/m0-scene.png' })
   } finally {
-    await app.close()
+    await closeApp(app)
   }
 })

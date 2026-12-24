@@ -276,7 +276,7 @@ export function designOf(s: PlotData): Design {
   return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: s.areas, ponds: s.ponds, lines: s.lines, objects: s.objects }
 }
 
-const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'ponds', 'lines', 'objects'] as const satisfies readonly (keyof Design)[]
+export const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'ponds', 'lines', 'objects'] as const satisfies readonly (keyof Design)[]
 
 const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'areas' && k !== 'ponds' && k !== 'lines' && k !== 'objects')
 
@@ -361,7 +361,9 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     const change = !changes ? null : changesDesign(s, patch, TERRAIN_KEYS) ? 'terrain' : 'areas' in patch && s.ponds.length > 0 ? 'areas' : null
     const notice = change === null ? null : inTheWayNotice(designOf(s), designOf({ ...s, ...patch }), change)
     // A measurement of the old design would be wrong.
-    set({ ...(changes && s.tape.length > 0 ? { tape: [] } : {}), ...patch, history, notice })
+    // Nothing changed: keep the very same design objects, so that the design still counts as saved.
+    const same = changes ? {} : designOf(s)
+    set({ ...(changes && s.tape.length > 0 ? { tape: [] } : {}), ...patch, ...same, history, notice })
   }
 
   /** Restore a design from history in a clean select mode, dropping a selection whose target vanished. */

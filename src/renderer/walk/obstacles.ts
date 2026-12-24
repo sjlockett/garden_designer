@@ -1,6 +1,7 @@
 import { solidFootprints } from '../objects/items'
 import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { platformsFor } from '../areas/heights'
+import { blockingQuads } from '../lines/path'
 import { distanceToSegment, edgeFrame, type Point } from '../plot/geometry'
 import { wallRunFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
@@ -23,7 +24,7 @@ export const WALK_RADIUS = 0.25
 /**
  * Everything that stops the walker: each plot boundary edge, and the outline of each retaining
  * wall's footprint (front face on the wall line, back face 0.2 m towards the higher side, and the
- * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
+ * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the sides of each fence, garden wall and hedge that blocks, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
  */
 export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   const { boundary } = design
@@ -47,6 +48,8 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
     if (area.type === 'decking') segments.push(...deckDrops(design, edges, poly, top))
     else for (let i = 0; i < poly.length; i++) segments.push({ a: poly[i], b: poly[(i + 1) % poly.length] })
   }
+
+  for (const q of blockingQuads(design)) for (let i = 0; i < q.length; i++) segments.push({ a: q[i], b: q[(i + 1) % q.length] })
 
   for (const o of design.objects) {
     if (o.kind === 'item') {

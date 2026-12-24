@@ -7,6 +7,9 @@ import type { CatalogueId, GardenObject, Item, Plant } from '../objects/types'
 import { AREA_LABELS, BED_HEIGHT_LIMITS, movedOutline, newArea } from '../areas/areas'
 import { areaConflictMessage, areaConflicts, areasOutside, moveAreaBy } from '../areas/rules'
 import type { Area, AreaType, RaisedBed } from '../areas/types'
+import { LINE_LABELS, newLine, patchedLine, validPoints, withSegmentLength } from '../lines/lines'
+import { lineConflictMessage, lineConflicts, linesOutside } from '../lines/rules'
+import type { Line, LinePatch, LineType } from '../lines/types'
 import { catalogueIdOf, isPlantForm, labelOf, newObjectFor } from '../objects/catalogue'
 import { PLANT_LIMITS } from '../objects/plant'
 import { ITEM_SPECS } from '../objects/items'
@@ -21,14 +24,16 @@ import {
   overlappedItemType,
   type Conflict
 } from '../objects/placement'
-import { areasInTheWayFor, edgesFor, inTheWayFor } from '../objects/derived'
+import { areasInTheWayFor, edgesFor, inTheWayFor, linesInTheWayFor } from '../objects/derived'
 import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from './history'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
 export type { GroundType }
-export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'draw-area' | 'place'
-/** True while an outline (the plot, a terrace or an area) is being drawn. */
-export const isDrawing = (mode: Mode): boolean => mode === 'draw-plot' || mode === 'draw-terrace' || mode === 'draw-area'
+export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'draw-area' | 'draw-line' | 'place'
+/** True while an outline or line (the plot, a terrace, an area, a fence, wall or hedge) is being drawn. */
+export const isDrawing = (mode: Mode): boolean => mode === 'draw-plot' || mode === 'draw-terrace' || mode === 'draw-area' || mode === 'draw-line'
+/** Drawing something that is refused with a notice, which the next drawing action clears. */
+const drawsWithNotice = (mode: Mode): boolean => mode === 'draw-area' || mode === 'draw-line'
 export type View = 'orbit' | 'top' | 'walk'
 /** Where the orbit camera was, saved on entering walk mode so leaving restores it. */
 export type OrbitPose = { position: [number, number, number]; target: [number, number, number] }
@@ -53,18 +58,22 @@ export type PlotData = {
   terraces: Terrace[]
   house: House
   areas: Area[]
+  lines: Line[]
   objects: GardenObject[]
-  /** At most one of the three selections is set. */
+  /** At most one of the four selections is set. */
   selectedTerraceId: string | null
   selectedAreaId: string | null
+  selectedLineId: string | null
   selectedObjectId: string | null
   /** The kind of area being drawn in draw-area mode. */
   drawAreaType: AreaType | null
+  /** The kind of line being drawn in draw-line mode. */
+  drawLineType: LineType | null
   /** What a click adds in place mode. */
   placeId: CatalogueId | null
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
-  /** A new boundary waiting for confirmation because it would remove terraces, areas or objects (by name). */
+  /** A new boundary waiting for confirmation because it would remove terraces, areas, lines or objects (by name). */
   pendingBoundary: { boundary: Point[]; removes: string[] } | null
   /** Undo and redo snapshots of the design. */
   history: History
@@ -127,6 +136,22 @@ export type PlotActions = {
   duplicateArea(id: string): boolean
   deleteArea(id: string): void
 
+  /** Start drawing a fence, garden wall or hedge. Refused while walking; replaces any other drawing or placing. */
+  startLine(type: LineType): void
+  selectLine(id: string | null): void
+  /** The line edits below are accepted when the line gains no new conflict; otherwise false, with a notice for a conflict. */
+  setLinePoints(id: string, points: Point[]): boolean
+  setLineEdgeLength(id: string, index: number, length: number): boolean
+  /** Move a line by `delta` (not snapped). */
+  moveLine(id: string, delta: Point): boolean
+  /** Change a line's sizes or style, each within LINE_LIMITS. */
+  updateLine(id: string, patch: LinePatch): boolean
+  /** Rename a line; consecutive renames of the same line make one undo step. */
+  renameLine(id: string, name: string): void
+  /** Copy the line to the nearest free spot and select the copy; false with a notice if there is none. */
+  duplicateLine(id: string): boolean
+  deleteLine(id: string): void
+
   addFlight(terraceId: string, edgeIndex: number): void
   updateFlight(terraceId: string, flightId: string, patch: Partial<Pick<StepFlight, 'offset' | 'width'>>): void
   removeFlight(terraceId: string, flightId: string): void
@@ -179,7 +204,7 @@ export type PlotActions = {
 
 export type PlotStore = PlotData & PlotActions
 
-const NO_SELECTION = { selectedTerraceId: null, selectedAreaId: null, selectedObjectId: null } as const
+const NO_SELECTION = { selectedTerraceId: null, selectedAreaId: null, selectedLineId: null, selectedObjectId: null } as const
 
 export function initialPlotState(): PlotData {
   const boundary = rectangle(10, 8)
@@ -197,9 +222,11 @@ export function initialPlotState(): PlotData {
     terraces: [],
     house: defaultHouse(boundary),
     areas: [],
+    lines: [],
     objects: [],
     ...NO_SELECTION,
     drawAreaType: null,
+    drawLineType: null,
     placeId: null,
     notice: null,
     pendingBoundary: null,
@@ -209,12 +236,12 @@ export function initialPlotState(): PlotData {
 }
 
 export function designOf(s: PlotData): Design {
-  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: s.areas, objects: s.objects }
+  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: s.areas, lines: s.lines, objects: s.objects }
 }
 
-const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'objects'] as const satisfies readonly (keyof Design)[]
+const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'lines', 'objects'] as const satisfies readonly (keyof Design)[]
 
-const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'areas' && k !== 'objects')
+const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'areas' && k !== 'lines' && k !== 'objects')
 
 /** Whether applying `patch` would change any of `keys`' values (not just their identity); by default every design field. */
 function changesDesign(s: PlotData, patch: Partial<PlotData>, keys: readonly (keyof Design)[] = DESIGN_KEYS): boolean {
@@ -232,7 +259,7 @@ function historyBlocked(s: PlotData): boolean {
 }
 
 /**
- * The "Now in the way…" notice for areas and objects that `after` newly puts on a wall or flight, or null. Both sets come from
+ * The "Now in the way…" notice for areas, lines and objects that `after` newly puts on a wall or flight, or null. The sets come from
  * the shared cache: `before` is the current design, already computed by the scene or the previous edit.
  */
 function inTheWayNotice(before: Design, after: Design): string | null {
@@ -242,7 +269,7 @@ function inTheWayNotice(before: Design, after: Design): string | null {
     const now = idsOf(after)
     return list.filter((x) => now.has(x.id) && !was.has(x.id)).map((x) => x.name)
   }
-  const names = [...newly(after.areas, areasInTheWayFor), ...newly(after.objects, inTheWayFor)]
+  const names = [...newly(after.areas, areasInTheWayFor), ...newly(after.lines, linesInTheWayFor), ...newly(after.objects, inTheWayFor)]
   if (names.length === 0) return null
   return `Now in the way of a wall or steps: ${names.join(', ')}.`
 }
@@ -263,6 +290,7 @@ let windowCounter = 2
 let plantCounter = 0
 let itemCounter = 0
 let areaCounter = 0
+let lineCounter = 0
 
 /** The highest number in ids of the form `<prefix><n>`, or 0. */
 function highestId(ids: string[], prefix: string): number {
@@ -276,12 +304,12 @@ function highestId(ids: string[], prefix: string): number {
 }
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  const idle = { mode: 'select', draft: null, drawError: null, placeId: null, drawAreaType: null } as const
+  const idle = { mode: 'select', draft: null, drawError: null, placeId: null, drawAreaType: null, drawLineType: null } as const
 
   /**
    * A successful design edit: record an undo step if the design changes, apply it and clear any
    * earlier refusal notice. Consecutive edits sharing a `group` key make a single step.
-   * An edit to the terrain that newly puts areas or objects on a wall or flight names them in the notice instead.
+   * An edit to the terrain that newly puts areas, lines or objects on a wall or flight names them in the notice instead.
    * Do not call this per frame (e.g. during a drag): the no-op check JSON-compares every changed
    * design field. Drags should commit once on release.
    */
@@ -297,7 +325,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const restore = (step: ReturnType<typeof undoStep>): boolean => {
     if (!step) return false
     const { design, history } = step
-    const { selectedTerraceId, selectedAreaId, selectedObjectId } = get()
+    const { selectedTerraceId, selectedAreaId, selectedLineId, selectedObjectId } = get()
     const kept = (id: string | null, list: { id: string }[]) => (id !== null && list.some((x) => x.id === id) ? id : null)
     set({
       ...design,
@@ -306,6 +334,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       notice: null,
       selectedTerraceId: kept(selectedTerraceId, design.terraces),
       selectedAreaId: kept(selectedAreaId, design.areas),
+      selectedLineId: kept(selectedLineId, design.lines),
       selectedObjectId: kept(selectedObjectId, design.objects)
     })
     return true
@@ -314,10 +343,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const applyBoundary = (boundary: Point[]) =>
     edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, ...idle })
 
-  /** The terraces, areas and objects that `boundary` would leave outside. */
+  /** The terraces, areas, lines and objects that `boundary` would leave outside. */
   const stranded = (boundary: Point[]): { id: string; name: string }[] => {
-    const { terraces, areas, objects } = get()
-    return [...terracesOutside(boundary, terraces), ...areasOutside(boundary, areas), ...objectsOutside(boundary, objects)]
+    const { terraces, areas, lines, objects } = get()
+    return [...terracesOutside(boundary, terraces), ...areasOutside(boundary, areas), ...linesOutside(boundary, lines), ...objectsOutside(boundary, objects)]
   }
   const strandedNames = (boundary: Point[]): string[] => stranded(boundary).map((x) => x.name)
 
@@ -417,6 +446,55 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     return true
   }
 
+  /** A new line of `type`, with the next id and the lowest free name number. */
+  const makeLine = (type: LineType, points: Point[], closed: boolean): Line => {
+    const { lines } = get()
+    const ids = new Set(lines.map((l) => l.id))
+    let id: string
+    do id = `l${++lineCounter}`
+    while (ids.has(id))
+    return newLine(type, id, freeNumber(lines, LINE_LABELS[type]), points, closed)
+  }
+
+  /** Add the drawn points as a line; refused (the drawing stays open, with a notice) if it can't stand there. */
+  const addLine = (points: Point[], closed: boolean): boolean => {
+    const s = get()
+    if (s.drawLineType === null) return false
+    const line = makeLine(s.drawLineType, points, closed)
+    const design = designOf(s)
+    const found = lineConflicts(design, edgesFor(design), line)
+    if (found.length > 0) {
+      set({ notice: lineConflictMessage(design, line, found[0]) })
+      return false
+    }
+    edit({ lines: [...s.lines, line], ...NO_SELECTION, selectedLineId: line.id, ...idle })
+    return true
+  }
+
+  /** Replace line `id` with `fn` of it, if the result gains no new conflict. */
+  const changeLine = (id: string, fn: (l: Line) => Line | null): boolean => {
+    const s = get()
+    const current = s.lines.find((l) => l.id === id)
+    const next = current && fn(current)
+    if (!current || !next) return false
+    const design = designOf(s)
+    const edges = edgesFor(design)
+    const before = lineConflicts(design, edges, current)
+    const gained = lineConflicts(design, edges, next).find((c) => !before.includes(c))
+    if (gained !== undefined) {
+      set({ notice: lineConflictMessage(design, next, gained) })
+      return false
+    }
+    edit({ lines: s.lines.map((l) => (l.id === id ? next : l)) })
+    return true
+  }
+
+  /** Try to finish the shape being drawn; false (the drawing stays open) if it is refused. */
+  const addClosed = (mode: Mode, closed: Point[]): boolean => {
+    if (mode === 'draw-area') return addArea(closed)
+    return mode === 'draw-line' ? addLine(closed, true) : addTerrace(closed)
+  }
+
   const mapTerrace = (id: string, fn: (t: Terrace) => Terrace, group?: string) =>
     edit({ terraces: get().terraces.map((t) => (t.id === id ? fn(t) : t)) }, group)
 
@@ -449,27 +527,32 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setSnapStep: (snapStep) => set({ snapStep }),
 
     startDrawing: () =>
-      set({ ...idle, mode: 'draw-plot', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedObjectId: null }),
-    cancelDrawing: () => set({ ...idle, ...(get().mode === 'draw-area' ? { notice: null } : {}) }),
+      set({ ...idle, mode: 'draw-plot', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedLineId: null, selectedObjectId: null }),
+    cancelDrawing: () => set({ ...idle, ...(drawsWithNotice(get().mode) ? { notice: null } : {}) }),
 
     drawClick(p) {
       const { mode, draft, snapStep } = get()
       if (!isDrawing(mode) || !draft) return
-      if (mode === 'draw-area') set({ notice: null })
+      if (drawsWithNotice(mode)) set({ notice: null })
       const { state, closed, error } = addPoint(draft, snapPoint(p, snapStep))
       if (!closed) set({ draft: state, drawError: error })
       else if (mode === 'draw-plot') proposeBoundary(closed)
-      else if (!(mode === 'draw-area' ? addArea(closed) : addTerrace(closed))) set({ draft: state })
+      else if (!addClosed(mode, closed)) set({ draft: state })
     },
 
     drawUndoPoint() {
       const { draft, mode } = get()
-      if (draft) set({ draft: removeLastPoint(draft), drawError: null, ...(mode === 'draw-area' ? { notice: null } : {}) })
+      if (draft) set({ draft: removeLastPoint(draft), drawError: null, ...(drawsWithNotice(mode) ? { notice: null } : {}) })
     },
 
     finishDrawing() {
       const { draft, mode } = get()
       if (!draft) return false
+      if (mode === 'draw-line') {
+        if (validPoints(draft.points, false)) return addLine(draft.points, false)
+        set({ drawError: 'too-few-points' })
+        return false
+      }
       const closed = tryClose(draft)
       if (!closed) {
         set({ drawError: closeError(draft) })
@@ -506,7 +589,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     },
 
     confirmBoundary() {
-      const { pendingBoundary, terraces, areas, objects, selectedTerraceId, selectedAreaId, selectedObjectId, house } = get()
+      const { pendingBoundary, terraces, areas, lines, objects, selectedTerraceId, selectedAreaId, selectedLineId, selectedObjectId, house } = get()
       if (!pendingBoundary) return
       const { boundary } = pendingBoundary
       const removed = new Set(stranded(boundary).map((x) => x.id))
@@ -516,9 +599,11 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         house: houseForNewBoundary(boundary, house),
         terraces: terraces.filter((t) => !removed.has(t.id)),
         areas: areas.filter((a) => !removed.has(a.id)),
+        lines: lines.filter((l) => !removed.has(l.id)),
         objects: objects.filter((o) => !removed.has(o.id)),
         selectedTerraceId: kept(selectedTerraceId),
         selectedAreaId: kept(selectedAreaId),
+        selectedLineId: kept(selectedLineId),
         selectedObjectId: kept(selectedObjectId),
         pendingBoundary: null,
         ...idle
@@ -532,7 +617,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setNotice: (notice) => set({ notice }),
 
     startTerrace: () =>
-      set({ ...idle, mode: 'draw-terrace', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedObjectId: null }),
+      set({ ...idle, mode: 'draw-terrace', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedLineId: null, selectedObjectId: null }),
     selectTerrace: (selectedTerraceId) => set({ ...NO_SELECTION, selectedTerraceId, history: endedGroup(get().history) }),
     updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
@@ -648,6 +733,79 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     deleteArea(id) {
       const { areas, selectedAreaId } = get()
       edit({ areas: areas.filter((a) => a.id !== id), selectedAreaId: selectedAreaId === id ? null : selectedAreaId })
+    },
+
+    startLine(type) {
+      if (get().view === 'walk') return
+      set({
+        ...idle,
+        ...NO_SELECTION,
+        mode: 'draw-line',
+        drawLineType: type,
+        draft: startDraw(),
+        pendingBoundary: null,
+        notice: null,
+        history: endedGroup(get().history)
+      })
+    },
+
+    selectLine: (id) =>
+      set({
+        ...NO_SELECTION,
+        selectedLineId: id !== null && get().lines.some((l) => l.id === id) ? id : null,
+        history: endedGroup(get().history)
+      }),
+
+    setLinePoints: (id, points) => changeLine(id, (l) => (points.length === l.points.length ? { ...l, points } : null)),
+
+    setLineEdgeLength(id, index, length) {
+      return changeLine(id, (l) => {
+        const points = withSegmentLength(l, index, length)
+        return points && { ...l, points }
+      })
+    },
+
+    moveLine(id, delta) {
+      if (!Number.isFinite(delta.x) || !Number.isFinite(delta.z)) return false
+      return changeLine(id, (l) => ({ ...l, points: movedOutline(l.points, delta) }))
+    },
+
+    updateLine: (id, patch) => changeLine(id, (l) => patchedLine(l, patch)),
+
+    renameLine(id, name) {
+      const { lines } = get()
+      if (!lines.some((l) => l.id === id)) return
+      edit({ lines: lines.map((l) => (l.id === id ? { ...l, name } : l)) }, `rename-line:${id}`)
+    },
+
+    duplicateLine(id) {
+      const s = get()
+      const line = s.lines.find((l) => l.id === id)
+      if (!line) return false
+      const design = designOf(s)
+      const edges = edgesFor(design)
+      const box = bounds(line.points)
+      const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ)
+      const fits = (d: Point): boolean => {
+        const moved = { ...line, points: movedOutline(line.points, d) }
+        // The cheap check first: most spots for a long line are outside the plot.
+        return linesOutside(design.boundary, [moved]).length === 0 && lineConflicts(design, edges, moved).length === 0
+      }
+      const delta = nearestFree(s.snapStep, fits, reach)
+      if (delta === null) {
+        set({ notice: 'No free spot for the copy nearby.' })
+        return false
+      }
+      const points = movedOutline(line.points, delta)
+      const fresh = makeLine(line.type, points, line.closed)
+      const copy: Line = { ...line, id: fresh.id, name: fresh.name, points }
+      edit({ lines: [...s.lines, copy], ...NO_SELECTION, selectedLineId: copy.id })
+      return true
+    },
+
+    deleteLine(id) {
+      const { lines, selectedLineId } = get()
+      edit({ lines: lines.filter((l) => l.id !== id), selectedLineId: selectedLineId === id ? null : selectedLineId })
     },
 
     addFlight(terraceId, edgeIndex) {
@@ -855,6 +1013,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       plantCounter = Math.max(plantCounter, highestId(d.objects.map((o) => o.id), 'p'))
       itemCounter = Math.max(itemCounter, highestId(d.objects.map((o) => o.id), 'i'))
       areaCounter = Math.max(areaCounter, highestId(d.areas.map((a) => a.id), 'a'))
+      lineCounter = Math.max(lineCounter, highestId(d.lines.map((l) => l.id), 'l'))
       set({
         boundary: d.boundary,
         groundType: d.groundType,
@@ -862,6 +1021,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         terraces: d.terraces,
         house: d.house,
         areas: d.areas,
+        lines: d.lines,
         objects: d.objects,
         history: emptyHistory(),
         ...NO_SELECTION,

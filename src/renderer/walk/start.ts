@@ -1,4 +1,5 @@
 import { houseWall } from '../house/house'
+import { blockingQuads } from '../lines/path'
 import { solidFootprints } from '../objects/items'
 import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { bounds, pointInPolygon, type Point } from '../plot/geometry'
@@ -10,9 +11,10 @@ const LAST_TRY = 3
 const TRY_STEP = 0.1
 const GRID = 0.25
 
-/** Obstacle segments are outlines, so a body wholly inside a raised bed, an item or a wide plant touches none: test those directly. */
+/** Obstacle segments are outlines, so a body wholly inside a raised bed, a line, an item or a wide plant touches none: test those directly. */
 function insideObject(design: Design, p: Point): boolean {
   if (design.areas.some((a) => a.type === 'raised-bed' && pointInPolygon(p, a.outline) !== 'outside')) return true
+  if (blockingQuads(design).some((q) => pointInPolygon(p, q) !== 'outside')) return true
   return design.objects.some((o) =>
     o.kind === 'item'
       ? solidFootprints(o).some((f) => pointInPolygon(p, f) !== 'outside')

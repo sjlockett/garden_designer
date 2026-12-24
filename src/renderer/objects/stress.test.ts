@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deriveEdges } from '../terrain/edges'
 import { areaConflicts } from '../areas/rules'
+import { lineConflicts } from '../lines/rules'
 import { pointInPolygon } from '../plot/geometry'
 import { conflicts } from './placement'
 import { moveWalker } from '../walk/move'
@@ -64,6 +65,12 @@ describe('stressDesign', () => {
     const beds = design.areas.filter((a) => a.type === 'raised-bed')
     const planted = design.objects.filter((o) => o.kind === 'plant' && beds.some((b) => pointInPolygon(o.position, b.outline) === 'inside'))
     expect(planted.length).toBeGreaterThan(5)
+  })
+
+  it('has 6 lines of every type with no conflicts', () => {
+    expect(design.lines.map((l) => l.type).sort()).toEqual(['fence', 'fence', 'hedge', 'hedge', 'wall', 'wall'])
+    const edges = deriveEdges(design)
+    expect(design.lines.filter((l) => lineConflicts(design, edges, l).length > 0)).toEqual([])
   })
 
   it('is deterministic', () => {

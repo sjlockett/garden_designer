@@ -33,6 +33,7 @@ export function fixtureDesign(terraces: Terrace[], boundary: Point[] = rectangle
     terraces,
     house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: defaultOpenings(10) },
     areas: [],
+    lines: [],
     objects: []
   }
 }

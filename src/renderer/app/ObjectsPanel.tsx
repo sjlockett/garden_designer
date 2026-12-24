@@ -3,6 +3,7 @@ import { usePlotStore } from '../state/plotStore'
 import type { GardenObject, Item, PlantForm } from '../objects/types'
 import { AreaCatalogue, AreaFields } from './AreaPanel'
 import { LengthInput } from './LengthInput'
+import { LineCatalogue, LineFields } from './LinePanel'
 import { DrawingHelp } from './PlotPanel'
 import { CataloguePanel } from './CataloguePanel'
 import { sizeLabel } from '../objects/catalogue'
@@ -198,14 +199,17 @@ function ObjectFields({ object }: { object: GardenObject }) {
 export function ObjectsPanel() {
   const selected = usePlotStore((s) => s.objects.find((o) => o.id === s.selectedObjectId) ?? null)
   const area = usePlotStore((s) => s.areas.find((a) => a.id === s.selectedAreaId) ?? null)
-  const drawing = usePlotStore((s) => s.mode === 'draw-area')
+  const line = usePlotStore((s) => s.lines.find((l) => l.id === s.selectedLineId) ?? null)
+  const drawing = usePlotStore((s) => s.mode === 'draw-area' || s.mode === 'draw-line')
   return (
     <>
       <CataloguePanel />
       <AreaCatalogue />
+      <LineCatalogue />
       {drawing && <DrawingHelp />}
       {selected && <ObjectFields object={selected} />}
       {area && <AreaFields area={area} />}
+      {line && <LineFields line={line} />}
     </>
   )
 }

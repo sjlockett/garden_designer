@@ -5,8 +5,8 @@ import type { DerivedEdges } from '../terrain/edges'
 import type { Design, Ground, Terrain } from '../terrain/types'
 
 /**
- * The design without its areas and objects. Use this (not useDesign) for anything built from the ground, walls, steps or house,
- * so area and object edits do not rebuild it. Selects fields individually: designOf(state) returns a new object every call.
+ * The design without its areas, lines and objects. Use this (not useDesign) for anything built from the ground, walls, steps or house,
+ * so area, line and object edits do not rebuild it. Selects fields individually: designOf(state) returns a new object every call.
  */
 export function useTerrain(): Terrain {
   const boundary = usePlotStore((s) => s.boundary)
@@ -24,11 +24,12 @@ export function useGround(): Ground {
   return useMemo(() => ({ ...terrain, areas }), [terrain, areas])
 }
 
-/** The current design, areas and objects included. */
+/** The current design, areas, lines and objects included. */
 export function useDesign(): Design {
   const ground = useGround()
+  const lines = usePlotStore((s) => s.lines)
   const objects = usePlotStore((s) => s.objects)
-  return useMemo(() => ({ ...ground, objects }), [ground, objects])
+  return useMemo(() => ({ ...ground, lines, objects }), [ground, lines, objects])
 }
 
 /** The walls and step flights of the current terrain, derived once per terrain change and shared by all users. */

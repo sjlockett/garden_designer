@@ -61,10 +61,12 @@ function Handle({ position, active, onDown, onMove, onUp, onCancel }: {
 /** Handles float this far above the outline. */
 const LIFT = 0.05
 
-/** Corner handles on a drawn outline; drag one to reshape it. */
-export function OutlineHandles({ id, outline: committed, heightAt, onCommit }: {
+/** Corner handles on a drawn outline or line; drag one to reshape it. */
+export function OutlineHandles({ id, outline: committed, closed = true, heightAt, onCommit }: {
   id: string
   outline: Point[]
+  /** False for an open line, whose ends don't join. */
+  closed?: boolean
   /** The height of the outline's surface at p, also outside the outline. */
   heightAt: (p: Point) => number
   /** A corner was released: apply the new outline, or refuse it with a notice (the handles then spring back). */
@@ -150,7 +152,7 @@ export function OutlineHandles({ id, outline: committed, heightAt, onCommit }: {
 
   return (
     <group>
-      {drag && <Line points={[...outline, outline[0]].map((p): [number, number, number] => [p.x, heightAt(p) + LIFT, p.z])} color={HANDLE_ACTIVE} lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />}
+      {drag && <Line points={(closed ? [...outline, outline[0]] : outline).map((p): [number, number, number] => [p.x, heightAt(p) + LIFT, p.z])} color={HANDLE_ACTIVE} lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />}
       {outline.map((p, i) => (
         <Handle
           key={i}

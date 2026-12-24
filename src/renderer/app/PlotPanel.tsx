@@ -1,4 +1,5 @@
 import type { AreaType } from '../areas/types'
+import type { LineType } from '../lines/types'
 import { useState } from 'react'
 import type { DrawError } from '../plot/draw'
 import { edgeLengths, polygonArea } from '../plot/geometry'
@@ -59,6 +60,10 @@ const DRAW_ERROR_TEXT: Record<DrawError | TerraceError, string> = {
   overlaps: 'The terrace overlaps another terrace. Terraces may share an edge but not overlap.'
 }
 
+/** One point can't make a line, and two can't make a loop. */
+const LINE_TOO_FEW = (count: number): string =>
+  count < 2 ? 'Place at least 2 points before finishing.' : 'A loop needs at least 3 points. Press Enter to finish the line as it is.'
+
 const AREA_TITLES: Record<AreaType, string> = {
   'raised-bed': 'Drawing a raised bed',
   border: 'Drawing a border',
@@ -67,27 +72,32 @@ const AREA_TITLES: Record<AreaType, string> = {
   decking: 'Drawing decking'
 }
 
+const LINE_TITLES: Record<LineType, string> = { fence: 'Drawing a fence', wall: 'Drawing a garden wall', hedge: 'Drawing a hedge' }
+
 export function DrawingHelp() {
   const title = usePlotStore((s) => {
     if (s.mode === 'draw-terrace') return 'Drawing a terrace'
     if (s.mode === 'draw-area' && s.drawAreaType !== null) return AREA_TITLES[s.drawAreaType]
+    if (s.mode === 'draw-line' && s.drawLineType !== null) return LINE_TITLES[s.drawLineType]
     return 'Drawing the plot'
   })
+  const line = usePlotStore((s) => s.mode === 'draw-line')
+  const noun = line ? 'point' : 'corner'
   const count = usePlotStore((s) => s.draft?.points.length ?? 0)
   const error = usePlotStore((s) => s.drawError)
   return (
     <section className="panel-section">
       <h3>{title}</h3>
       <ul className="help">
-        <li>Click on the ground to place corners.</li>
-        <li>Click the first corner or press Enter to finish.</li>
-        <li>Backspace removes the last corner. Esc cancels.</li>
+        <li>Click on the ground to place {noun}s.</li>
+        <li>{line ? 'Press Enter to finish, or click the first point to close a loop.' : 'Click the first corner or press Enter to finish.'}</li>
+        <li>Backspace removes the last {noun}. Esc cancels.</li>
         <li>Drag to move the camera while drawing.</li>
       </ul>
-      <p data-testid="draft-count">{count} corner{count === 1 ? '' : 's'} placed</p>
+      <p data-testid="draft-count">{count} {noun}{count === 1 ? '' : 's'} placed</p>
       {error && (
         <p className="error" data-testid="draw-error" role="alert">
-          {DRAW_ERROR_TEXT[error]}
+          {line && error === 'too-few-points' ? LINE_TOO_FEW(count) : DRAW_ERROR_TEXT[error]}
         </p>
       )}
     </section>

@@ -1,6 +1,8 @@
 import { deriveEdges, type DerivedEdges } from '../terrain/edges'
 import { areasInTheWay } from '../areas/rules'
 import type { Area } from '../areas/types'
+import { linesInTheWay } from '../lines/rules'
+import type { Line } from '../lines/types'
 import type { Design, Ground, Terrain } from '../terrain/types'
 import type { GardenObject } from './types'
 import { objectsInTheWay } from './placement'
@@ -29,7 +31,7 @@ export function edgesFor(terrain: Terrain): DerivedEdges {
 let lastInTheWay: { key: EdgesKey; objects: GardenObject[]; ids: Set<string> } | null = null
 
 /** Ids of the objects on a wall or step flight, reused until the terrain (not its ground type) or the objects change. */
-export function inTheWayFor(design: Design): Set<string> {
+export function inTheWayFor(design: Omit<Design, 'lines'>): Set<string> {
   if (lastInTheWay === null || !sameEdgesKey(lastInTheWay.key, design) || lastInTheWay.objects !== design.objects) {
     const { boundary, existing, terraces, house } = design
     lastInTheWay = {
@@ -50,4 +52,15 @@ export function areasInTheWayFor(ground: Ground): Set<string> {
     lastAreasInTheWay = { key: { boundary, existing, terraces, house }, areas, ids: new Set(areasInTheWay(ground, edgesFor(ground))) }
   }
   return lastAreasInTheWay.ids
+}
+
+let lastLinesInTheWay: { key: EdgesKey; lines: Line[]; ids: Set<string> } | null = null
+
+/** Ids of the fences, walls and hedges standing on steps, reused until the terrain or the lines change. */
+export function linesInTheWayFor(design: Omit<Design, 'areas' | 'objects'>): Set<string> {
+  if (lastLinesInTheWay === null || !sameEdgesKey(lastLinesInTheWay.key, design) || lastLinesInTheWay.lines !== design.lines) {
+    const { boundary, existing, terraces, house, lines } = design
+    lastLinesInTheWay = { key: { boundary, existing, terraces, house }, lines, ids: new Set(linesInTheWay(design, edgesFor(design))) }
+  }
+  return lastLinesInTheWay.ids
 }

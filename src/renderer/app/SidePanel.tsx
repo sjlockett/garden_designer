@@ -34,6 +34,7 @@ export function SidePanel() {
   const walking = usePlotStore((s) => s.view === 'walk')
   const selectedObjectId = usePlotStore((s) => s.selectedObjectId)
   const selectedAreaId = usePlotStore((s) => s.selectedAreaId)
+  const selectedLineId = usePlotStore((s) => s.selectedLineId)
   const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
 
   // Starting a drawing shows the panel that explains it.
@@ -42,10 +43,10 @@ export function SidePanel() {
     else if (mode === 'draw-terrace') setTab('ground')
   }, [mode])
 
-  // Placing or selecting an object, or drawing or selecting an area, shows the objects panel.
+  // Placing or selecting an object, or drawing or selecting an area or line, shows the objects panel.
   useEffect(() => {
-    if (mode === 'place' || mode === 'draw-area' || selectedObjectId !== null || selectedAreaId !== null) setTab('objects')
-  }, [mode, selectedObjectId, selectedAreaId])
+    if (mode === 'place' || mode === 'draw-area' || mode === 'draw-line' || selectedObjectId !== null || selectedAreaId !== null || selectedLineId !== null) setTab('objects')
+  }, [mode, selectedObjectId, selectedAreaId, selectedLineId])
 
   // Selecting a terrace (e.g. clicking it in the scene) shows the ground panel that edits it.
   useEffect(() => {

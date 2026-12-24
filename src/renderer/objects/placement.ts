@@ -1,12 +1,13 @@
 import { pointInPolygon, polygonsOverlap, polygonWithin, type Point } from '../plot/geometry'
 import { flightFootprints, wallFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design, Terrain } from '../terrain/types'
+import { lineShapesFor } from '../lines/path'
 import { ITEM_SPECS, overallFootprint, solidFootprints } from './items'
 import type { GardenObject, Item, ItemType } from './types'
 
-export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'bed' | 'item' | 'plant'
+export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'bed' | 'line' | 'item' | 'plant'
 
-const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'bed', 'item', 'plant']
+const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'bed', 'line', 'item', 'plant']
 const SEARCH_RADIUS = 5
 const MIN_OFFSET = 0.5
 
@@ -143,6 +144,8 @@ export function conflicts(
     if (design.areas.some((a) => a.type === 'raised-bed' && shapesOverlap(mine.solids, [shape(a.outline)]))) found.add('bed')
     if (others.some((x) => x.kind === 'plant' && touchesAny(x.position, mine.solids))) found.add('plant')
   }
+  const lines = lineShapesFor(design)
+  if (mine === undefined ? touchesAny(o.position, lines) : shapesOverlap(mine.solids, lines)) found.add('line')
   if (overlappedItem(others, o, mine) !== undefined) found.add('item')
   return ORDER.filter((c) => found.has(c))
 }
@@ -156,7 +159,7 @@ export function noWorse<C>(before: C[], after: C[]): boolean {
  * Ids of objects standing on a wall or step flight, e.g. after a terrace edit. Each object is tested against the
  * footprints only (objects x footprints), never against the other objects.
  */
-export function objectsInTheWay(design: Design, edges: DerivedEdges): string[] {
+export function objectsInTheWay(design: Omit<Design, 'lines'>, edges: DerivedEdges): string[] {
   const footprints = footprintsOf(design, edges)
   if (footprints.walls.length === 0 && footprints.flights.length === 0) return []
   return design.objects
@@ -191,6 +194,8 @@ export function conflictMessage(c: Conflict, itemType?: ItemType): string {
       return 'That spot is on a flight of steps.'
     case 'bed':
       return 'That spot is in a raised bed.'
+    case 'line':
+      return 'That spot is on a fence, wall or hedge.'
     case 'item':
       // overlappedItemType names the item whenever conflicts() finds 'item' (both use overlappedItem); the fallback is defensive
       return itemType === undefined ? 'That spot overlaps an item.' : `That spot overlaps a ${ITEM_SPECS[itemType].label.toLowerCase()}.`

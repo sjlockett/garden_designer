@@ -40,7 +40,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
   - Patios, paths and decking are laid on the ground, or flatten it under themselves (terraces).
   - Retaining walls and steps appear where the height changes sharply.
 
-  The ground mesh is rebuilt from the layers and clipped to the plot boundary. A 10 cm height grid becomes a cache, added when non-planar layers arrive (M6). Heights are measured from the back door threshold (0 cm).
+  The ground mesh is rebuilt from the layers and clipped to the plot boundary. Ponds are cut out of it exactly, so no height grid was needed (M6). Heights are measured from the back door threshold (0 cm).
 - **Performance target (agreed 2026-12-09):** at least 60 fps on a mid-range laptop with about 2,000 plants and 300 other objects. Repeated items such as hedging, plants of one type and fence panels are drawn with instancing, so many copies render as one.
 
 ---
@@ -197,7 +197,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Design: `docs/superpowers/specs/2026-12-10-placement-design.md`. Plan: `docs/superpowers/plans/2026-12-10-m4-placement.md`.
   - **Must handle in later milestones:**
     - M5: done for single items in part (a) (each item type has its own footprints in `objects/items.ts`). Beds, paths, gravel and decking: done in part (b) (`areas/`). Fences, walls and hedging: done in part (c) (`lines/`), with their outlines in the placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`). Plants may need rotation once their shapes stop being round.
-    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`, `a`, `l`) past the loaded ids. Use it for file load. Undo history isn't saved.
+    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`, `a`, `l`, `o`) past the loaded ids. Use it for file load. Undo history isn't saved.
   - Deferred polish from review:
     - A flagged object may be moved from one wall onto another (the "no worse" rule compares kinds of conflict, not which wall or bench).
     - The test hooks (`window.__gardenTest`, including the stress-garden loader) are present in every build.
@@ -241,6 +241,14 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Speed: the test garden gains 6 lines. An edit took 5.6 ms without a graphics card (limit 10 ms). The frame rate still needs checking on the development PC (`npm run test:perf`).
   - End-to-end tests: `e2e/lines.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-lines-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m5c-lines.md`.
   - Known limits: no gates (leave a gap between two lines).
+- **Milestone 6 done (2026-12-24): ponds.**
+  - The Objects tab gains Water: Pond (click its corners, as for a bed), Reeds and Water lily. Set a pond's depth (0.2–1.5 m) and edging (stone, decking or liner). Select, drag, reshape, duplicate, delete and undo work as for areas.
+  - The ground is dug out, with a planting shelf and steep sides where there is room. The water is level, 5 cm below the lowest edge.
+  - Rules: a pond and its edging sit on one terrace or on the open slope, and only decking may go over them. Things can stand on that decking; taking it away flags them. Reeds need water at most 0.4 m deep. Pond plants move, and are deleted, with their pond.
+  - Walk mode: the water's edge stops you, and decking carries you over.
+  - Speed: the test garden gains 3 ponds. The frame rate and edit time need checking on the development PC (`npm run test:perf`).
+  - End-to-end tests: `e2e/ponds.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-ponds-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m6-ponds.md`.
+  - Known limits: straight edges only (curves are Phase 2). A pond left across a new terrace edge is drawn flat in the warning colour until moved.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

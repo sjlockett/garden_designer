@@ -202,7 +202,7 @@ describe('design state', () => {
   })
 
   it('designOf returns exactly the design keys', () => {
-    expect(Object.keys(designOf(store())).sort()).toEqual(['areas', 'boundary', 'existing', 'groundType', 'house', 'lines', 'objects', 'terraces'])
+    expect(Object.keys(designOf(store())).sort()).toEqual(['areas', 'boundary', 'existing', 'groundType', 'house', 'lines', 'objects', 'ponds', 'terraces'])
   })
 
   it('setExistingGround merges a patch', () => {

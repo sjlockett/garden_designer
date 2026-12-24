@@ -1,50 +1,30 @@
 import { BufferGeometry, Float32BufferAttribute } from 'three'
-import { inwardNormal, polygonsOverlap, type Point } from '../plot/geometry'
+import { inwardNormal, mitredInset, polygonsOverlap, type Point } from '../plot/geometry'
 import type { Area } from '../areas/types'
 
 export type V3 = [number, number, number]
 
 /** Overlapping decks of the same height are drawn this much apart, the later one higher. */
 const DECK_LIFT = 0.002
-/** A mitred corner reaches in at most this many thicknesses, so a very sharp corner doesn't spike. */
-const MAX_MITRE = 3
 /** How much darker every other board or course is. */
 export const BAND_SHADES = [1, 0.86]
 
-/** Each corner of the outline moved inwards so every edge moves in by `t` (outline order kept). */
-export function mitredInset(outline: Point[], t: number): Point[] {
-  const n = outline.length
-  return outline.map((p, i) => {
-    const a = inwardNormal(outline, (i + n - 1) % n)
-    const b = inwardNormal(outline, i)
-    const k = t / Math.max(1e-6, 1 + a.x * b.x + a.z * b.z)
-    let dx = (a.x + b.x) * k
-    let dz = (a.z + b.z) * k
-    const length = Math.hypot(dx, dz)
-    const limit = t * MAX_MITRE
-    if (length > limit) {
-      dx *= limit / length
-      dz *= limit / length
-    }
-    return { x: p.x + dx, z: p.z + dz }
-  })
-}
-
-/** Gathers flat convex faces, each wound to face `out`, with one shade per face. */
+/** Gathers flat convex faces, each wound to face `out`, with one shade or colour per face. */
 export class Faces {
   private positions: number[] = []
   private colours: number[] = []
 
-  add(points: V3[], out: V3, shade = 1): void {
+  add(points: V3[], out: V3, shade: number | V3 = 1): void {
     if (points.length < 3) return
     const [a, b, c] = points
     const u = b.map((k, i) => k - a[i])
     const v = c.map((k, i) => k - a[i])
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
     const ordered = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] >= 0 ? points : [...points].reverse()
+    const rgb = typeof shade === 'number' ? [shade, shade, shade] : shade
     for (let i = 1; i + 1 < ordered.length; i++) {
       this.positions.push(...ordered[0], ...ordered[i], ...ordered[i + 1])
-      for (let k = 0; k < 9; k++) this.colours.push(shade)
+      this.colours.push(...rgb, ...rgb, ...rgb)
     }
   }
 

@@ -48,7 +48,7 @@ async function clearGarden() {
   await page.evaluate(() => {
     const store = (window as unknown as { __gardenTest: { store: { getState(): any } } }).__gardenTest.store
     const s = store.getState()
-    s.loadDesign({ boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: [], house: s.house, areas: [], lines: [], objects: [] })
+    s.loadDesign({ boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: [], house: s.house, areas: [], ponds: [], lines: [], objects: [] })
   })
   await expect.poll(count).toBe(0)
 }
@@ -166,7 +166,7 @@ test('a line through steps is refused and the drawing stays open', async () => {
     const s = (window as unknown as { __gardenTest: { store: { getState(): any } } }).__gardenTest.store.getState()
     const outline = [{ x: -2, z: -3 }, { x: 2, z: -3 }, { x: 2, z: -1 }, { x: -2, z: -1 }]
     const terrace = { id: 't1', name: 'Patio', outline, height: 0.45, surface: 'paving', flights: [{ id: 'f1', edgeIndex: 2, offset: 1, width: 2 }] }
-    s.loadDesign({ boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: [terrace], house: s.house, areas: [], lines: [], objects: [] })
+    s.loadDesign({ boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: [terrace], house: s.house, areas: [], ponds: [], lines: [], objects: [] })
   })
   await page.getByTestId('draw-fence').click()
   await clickAt(-3, -0.5)

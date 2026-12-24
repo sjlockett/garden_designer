@@ -1,14 +1,15 @@
 import { useEffect, useMemo } from 'react'
-import { Shape, Vector2 } from 'three'
+import { Path, Shape, Vector2 } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { Line } from '@react-three/drei'
 import type { Point } from '../plot/geometry'
 import { usePlotStore, type GroundType } from '../state/plotStore'
+import { pondShapesFor } from '../ponds/shape'
 import { heightAt } from '../terrain/height'
 import type { Terrace } from '../terrain/types'
 import { TERRAIN_SURFACE } from './pickSurface'
 import { buildGroundGeometry, buildOutsideGeometry } from './terrainMesh'
-import { useTerrain } from './useDesign'
+import { useEdges, useTerrain } from './useDesign'
 
 export const GROUND_COLOURS: Record<GroundType, string> = {
   lawn: '#6fa84f',
@@ -19,16 +20,23 @@ export const GROUND_COLOURS: Record<GroundType, string> = {
 
 const SELECTED_COLOUR = '#f28c28'
 const TERRACE_LIFT = 0.005
+const NO_PONDS: Point[][] = []
 
 /** Closed outline as [x, y, z] points for drei's Line. */
 export function outlinePoints(poly: Point[], y: number): [number, number, number][] {
   return [...poly, poly[0]].map((p) => [p.x, y, p.z])
 }
 
-function TerraceTop({ terrace, selected }: { terrace: Terrace; selected: boolean }) {
+/** `ponds` are the outlines of the ponds dug into the terrace. */
+function TerraceTop({ terrace, ponds, selected }: { terrace: Terrace; ponds: Point[][]; selected: boolean }) {
   const selectTerrace = usePlotStore((s) => s.selectTerrace)
   // Shape lives in the XY plane; rotating -90° about X maps (x, y) → (x, 0, -y), so y = -z.
-  const shape = useMemo(() => new Shape(terrace.outline.map((p) => new Vector2(p.x, -p.z))), [terrace.outline])
+  const shape = useMemo(() => {
+    const flat = (poly: Point[]) => poly.map((p) => new Vector2(p.x, -p.z))
+    const s = new Shape(flat(terrace.outline))
+    s.holes = ponds.map((o) => new Path(flat(o)))
+    return s
+  }, [terrace.outline, ponds])
 
   const onClick = (e: ThreeEvent<MouseEvent>): void => {
     if (e.delta > 4 || usePlotStore.getState().mode !== 'select' || usePlotStore.getState().view === 'walk') return
@@ -47,7 +55,7 @@ function TerraceTop({ terrace, selected }: { terrace: Terrace; selected: boolean
   )
 }
 
-/** The plot: sloped ground with terrace holes, terrace tops, outline, and muted land outside. */
+/** The plot: sloped ground with holes for terraces and ponds, terrace tops, outline, and muted land outside. */
 export function TerrainGround() {
   const design = useTerrain()
   const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
@@ -59,7 +67,17 @@ export function TerrainGround() {
     selectTerrace(null)
   }
 
-  const ground = useMemo(() => buildGroundGeometry(design), [design])
+  const ponds = usePlotStore((s) => s.ponds)
+  const edges = useEdges()
+  /** The outlines of the dug ponds, by the terrace they are in (null for the open slope). */
+  const holes = useMemo(() => {
+    const byTerrace = new Map<string | null, Point[][]>()
+    for (const s of pondShapesFor({ ...design, ponds }, edges)) {
+      if (!s.flagged) byTerrace.set(s.terraceId, [...(byTerrace.get(s.terraceId) ?? []), s.pond.outline])
+    }
+    return byTerrace
+  }, [design, edges, ponds])
+  const ground = useMemo(() => buildGroundGeometry(design, holes.get(null)), [design, holes])
   const outside = useMemo(() => buildOutsideGeometry(design), [design])
   useEffect(() => () => ground.dispose(), [ground])
   useEffect(() => () => outside.dispose(), [outside])
@@ -79,7 +97,7 @@ export function TerrainGround() {
       </mesh>
 
       {design.terraces.map((t) => (
-        <TerraceTop key={t.id} terrace={t} selected={t.id === selectedTerraceId} />
+        <TerraceTop key={t.id} terrace={t} ponds={holes.get(t.id) ?? NO_PONDS} selected={t.id === selectedTerraceId} />
       ))}
 
       <Line points={outline} color="#2b3a22" lineWidth={2.5} />

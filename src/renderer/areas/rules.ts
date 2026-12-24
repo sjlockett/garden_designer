@@ -4,11 +4,13 @@ import { conflicts, footprintsOf, noWorse, type Conflict } from '../objects/plac
 import type { GardenObject, Item } from '../objects/types'
 import { flightFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design, Ground, Terrain } from '../terrain/types'
+import { surroundOf } from '../ponds/shape'
+import type { Pond } from '../ponds/types'
 import { isBed, movedOutline } from './areas'
 import type { Area } from './types'
 
 /** In the order they are reported. */
-export type AreaConflict = 'invalid-shape' | 'outside-plot' | 'level' | 'flight' | 'area' | 'item'
+export type AreaConflict = 'invalid-shape' | 'outside-plot' | 'level' | 'flight' | 'area' | 'pond' | 'item'
 
 /** The conflicts a terrain change can cause: crossing a terrace edge, or lying on steps. */
 function terrainConflicts(terrain: Terrain, flights: Point[][], outline: Point[]): AreaConflict[] {
@@ -22,6 +24,11 @@ function terrainConflicts(terrain: Terrain, flights: Point[][], outline: Point[]
 
 function overlappedArea(areas: Area[], a: Area, ignoreId: string | undefined): Area | undefined {
   return areas.find((x) => x.id !== ignoreId && (isBed(x.type) || isBed(a.type)) && polygonsOverlap(a.outline, x.outline))
+}
+
+/** The first pond an area would cover. Only decking may. */
+function pondUnder(ponds: Pond[], a: Area): Pond | undefined {
+  return a.type === 'decking' ? undefined : ponds.find((p) => polygonsOverlap(a.outline, surroundOf(p)))
 }
 
 function itemUnder(objects: GardenObject[], a: Area): Item | undefined {
@@ -44,6 +51,7 @@ export function areaConflicts(design: Design, edges: DerivedEdges, a: Area, igno
   if (!polygonWithin(a.outline, design.boundary)) found.push('outside-plot')
   found.push(...terrainConflicts(design, flightFootprints(edges), a.outline))
   if (overlappedArea(design.areas, a, ignoreId) !== undefined) found.push('area')
+  if (pondUnder(design.ponds, a) !== undefined) found.push('pond')
   if (itemUnder(design.objects, a) !== undefined) found.push('item')
   return found
 }
@@ -61,6 +69,8 @@ export function areaConflictMessage(design: Design, a: Area, c: AreaConflict, ig
       return 'That area is on a flight of steps.'
     case 'area':
       return `That area overlaps ${overlappedArea(design.areas, a, ignoreId)?.name ?? 'another area'}.`
+    case 'pond':
+      return `That area overlaps ${pondUnder(design.ponds, a)?.name ?? 'a pond'}. Only decking can go over water.`
     case 'item':
       return `That raised bed would be under ${itemUnder(design.objects, a)?.name ?? 'an item'}.`
   }

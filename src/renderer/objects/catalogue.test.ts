@@ -3,11 +3,11 @@ import { CATALOGUE, catalogueDragType, catalogueIdFromTypes, catalogueIdOf, labe
 import type { CatalogueId } from './types'
 
 const P = { x: 1, z: 2 }
-const ALL: CatalogueId[] = ['tree', 'shrub', 'perennial', 'grass', 'bench', 'table', 'chair', 'lounger', 'parasol', 'shed', 'greenhouse', 'summerhouse', 'pergola']
+const ALL: CatalogueId[] = ['tree', 'shrub', 'perennial', 'grass', 'bench', 'table', 'chair', 'lounger', 'parasol', 'shed', 'greenhouse', 'summerhouse', 'pergola', 'reeds', 'lily']
 
 describe('catalogue', () => {
-  it('CATALOGUE lists all 13 ids once, in order', () => {
-    expect(CATALOGUE.map((g) => g.group)).toEqual(['Plants', 'Furniture', 'Structures'])
+  it('CATALOGUE lists all 15 ids once, in order', () => {
+    expect(CATALOGUE.map((g) => g.group)).toEqual(['Plants', 'Furniture', 'Structures', 'Water'])
     expect(CATALOGUE.flatMap((g) => g.ids)).toEqual(ALL)
   })
   it('newObjectFor makes a tree plant', () => {

@@ -3,6 +3,7 @@ import type { DerivedEdges } from '../terrain/edges'
 import { heightAt } from '../terrain/height'
 import type { Ground } from '../terrain/types'
 import { platformHeightAt } from '../areas/heights'
+import { pondAt } from '../ponds/shape'
 
 /** Eye height above the ground under the walker, in metres. */
 export const EYE_HEIGHT = 1.65
@@ -20,9 +21,9 @@ function inFootprint(p: Point, f: Footprint): boolean {
   return Math.abs(u) <= f.width / 2 && Math.abs(v) <= f.depth / 2
 }
 
-/** The finished ground under p: the terrain, raised to the top of any step, bed soil or deck there. */
+/** The finished ground under p: the terrain or a pond's floor, raised to the top of any step, bed soil or deck there. */
 export function walkGroundAt(design: Ground, edges: DerivedEdges, p: Point): number {
-  let ground = Math.max(heightAt(design, p), platformHeightAt(design, edges, p))
+  let ground = Math.max(pondAt(design, edges, p)?.floorAt(p) ?? heightAt(design, p), platformHeightAt(design, edges, p))
   for (const f of edges.flights) {
     if (!f.drawn) continue
     for (const t of f.treads) if (inFootprint(p, t)) ground = Math.max(ground, t.height)

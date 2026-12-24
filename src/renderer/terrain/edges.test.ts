@@ -34,6 +34,7 @@ function design(terraces: Terrace[], fall = 0.6): Design {
     terraces,
     house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: [] },
     areas: [],
+    ponds: [],
     lines: [],
     objects: []
   }

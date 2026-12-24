@@ -6,7 +6,11 @@ export const PLANT_FORMS: Record<PlantForm, { label: string; height: number; spr
   shrub: { label: 'Shrub', height: 1.2, spread: 1 },
   perennial: { label: 'Perennial', height: 0.6, spread: 0.5 },
   grass: { label: 'Grass', height: 0.8, spread: 0.6 },
+  reeds: { label: 'Reeds', height: 1.2, spread: 0.5 },
+  lily: { label: 'Water lily', height: 0.1, spread: 0.6 },
 }
+/** Plants that grow in ponds and nowhere else. */
+export const isPondPlant = (form: PlantForm): boolean => form === 'reeds' || form === 'lily'
 export const PLANT_LIMITS = { height: [0.05, 25], spread: [0.05, 20] }
 /** Plants at least this tall block the walker. */
 export const PLANT_BLOCK_HEIGHT = 0.6

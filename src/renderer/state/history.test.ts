@@ -5,7 +5,7 @@ import { emptyHistory, record, redo, undo, type DesignData } from './history'
 
 const design = (width: number): DesignData => {
   const boundary = rectangle(width, 8)
-  return { boundary, groundType: 'lawn', existing: { atHouse: -0.15, fall: 0 }, terraces: [], house: defaultHouse(boundary), areas: [], lines: [], objects: [] }
+  return { boundary, groundType: 'lawn', existing: { atHouse: -0.15, fall: 0 }, terraces: [], house: defaultHouse(boundary), areas: [], ponds: [], lines: [], objects: [] }
 }
 
 describe('history', () => {

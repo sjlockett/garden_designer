@@ -3,19 +3,22 @@ import { CROWN_COLOUR, GRASS_COLOUR, PERENNIAL_COLOUR } from './objectInteractio
 
 export type Vec3 = { x: number; y: number; z: number }
 
+/** `reeds` and `pads` carry their own colours, which `colour` tints. */
+export type CrownShape = 'round' | 'cone' | 'reeds' | 'pads'
+
 export type PlantInstance = {
-  crown: { shape: 'round' | 'cone'; position: Vec3; scale: Vec3; colour: string }
+  crown: { shape: CrownShape; position: Vec3; scale: Vec3; colour: string }
   stem: { position: Vec3; scale: Vec3 } | null
 }
 
 /**
  * Crown and stem placement for a plant standing on `baseY`, by form. Unit round crown has diameter 1; the unit cone has
- * base diameter 1 and height 1 with its wide end up; the unit stem has height 1 and diameter 1.
+ * base diameter 1 and height 1 with its wide end up; reeds and lily pads fill a unit box; the unit stem has height 1 and diameter 1.
  */
 export function plantInstanceTransform(plant: Plant, baseY: number): PlantInstance {
   const { x, z } = plant.position
   const { height: h, spread } = plant
-  const crownAt = (shape: 'round' | 'cone', from: number, to: number, colour: string): PlantInstance['crown'] => ({
+  const crownAt = (shape: CrownShape, from: number, to: number, colour: string): PlantInstance['crown'] => ({
     shape,
     position: { x, y: baseY + h * ((from + to) / 2), z },
     scale: { x: spread, y: h * (to - from), z: spread },
@@ -32,6 +35,10 @@ export function plantInstanceTransform(plant: Plant, baseY: number): PlantInstan
       return { crown: crownAt('round', 0, 1, PERENNIAL_COLOUR), stem: null }
     case 'grass':
       return { crown: crownAt('cone', 0, 1, GRASS_COLOUR), stem: null }
+    case 'reeds':
+      return { crown: crownAt('reeds', 0, 1, '#ffffff'), stem: null }
+    case 'lily':
+      return { crown: crownAt('pads', 0, 1, '#ffffff'), stem: null }
     case 'shrub':
       return { crown: crownAt('round', 0.25, 1, CROWN_COLOUR), stem: stemTo(0.5, 0.02) }
   }

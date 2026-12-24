@@ -3,7 +3,8 @@ import type { BufferGeometry } from 'three'
 import { newArea } from '../areas/areas'
 import type { Point } from '../plot/geometry'
 import { box } from '../walk/fixtures'
-import { bandedSides, bedRim, deckLifts, mitredInset } from './areaMesh'
+import { bandedSides, bedRim, deckLifts } from './areaMesh'
+import { mitredInset } from '../plot/geometry'
 
 const B = box(0, 0, 2, 1)
 /** An L, with an inner corner at (1, 1). */

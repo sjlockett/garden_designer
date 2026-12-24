@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deriveEdges } from '../terrain/edges'
 import { areaConflicts } from '../areas/rules'
+import { pondConflicts } from '../ponds/rules'
 import { lineConflicts } from '../lines/rules'
 import { pointInPolygon } from '../plot/geometry'
 import { conflicts } from './placement'
@@ -71,6 +72,12 @@ describe('stressDesign', () => {
     expect(design.lines.map((l) => l.type).sort()).toEqual(['fence', 'fence', 'hedge', 'hedge', 'wall', 'wall'])
     const edges = deriveEdges(design)
     expect(design.lines.filter((l) => lineConflicts(design, edges, l).length > 0)).toEqual([])
+  })
+
+  it('has 3 ponds with no conflicts', () => {
+    expect(design.ponds).toHaveLength(3)
+    const edges = deriveEdges(design)
+    expect(design.ponds.filter((p) => pondConflicts(design, edges, p, p.id).length > 0)).toEqual([])
   })
 
   it('is deterministic', () => {

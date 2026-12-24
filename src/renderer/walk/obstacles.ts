@@ -1,6 +1,7 @@
 import { solidFootprints } from '../objects/items'
 import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { platformsFor } from '../areas/heights'
+import { onDeck, pondShapesFor } from '../ponds/shape'
 import { blockingQuads } from '../lines/path'
 import { distanceToSegment, edgeFrame, type Point } from '../plot/geometry'
 import { wallRunFootprints, type DerivedEdges } from '../terrain/edges'
@@ -17,6 +18,8 @@ export const MAX_DECK_STEP = 0.25
 /** Deck edges are checked in pieces about this long, each against the ground this far outside it. */
 const DECK_PIECE = 0.25
 const DECK_BESIDE = 0.05
+/** A pond's edge is checked for decks over it in pieces about this long. */
+const WATER_PIECE = 0.1
 
 /** The walker's body radius, in metres. */
 export const WALK_RADIUS = 0.25
@@ -24,7 +27,7 @@ export const WALK_RADIUS = 0.25
 /**
  * Everything that stops the walker: each plot boundary edge, and the outline of each retaining
  * wall's footprint (front face on the wall line, back face 0.2 m towards the higher side, and the
- * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the sides of each fence, garden wall and hedge that blocks, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
+ * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the edges of each pond where no deck covers them, the sides of each fence, garden wall and hedge that blocks, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
  */
 export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   const { boundary } = design
@@ -49,6 +52,8 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
     else for (let i = 0; i < poly.length; i++) segments.push({ a: poly[i], b: poly[(i + 1) % poly.length] })
   }
 
+  for (const pond of pondShapesFor(design, edges)) if (!pond.flagged) segments.push(...waterEdges(design, pond.pond.outline))
+
   for (const q of blockingQuads(design)) for (let i = 0; i < q.length; i++) segments.push({ a: q[i], b: q[(i + 1) % q.length] })
 
   for (const o of design.objects) {
@@ -71,21 +76,32 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   return segments
 }
 
+/** The parts of a pond's edge that no deck covers. */
+function waterEdges(design: Design, outline: Point[]): Segment[] {
+  return piecesWhere(outline, WATER_PIECE, (p) => !onDeck(design, [p]))
+}
+
 /** The parts of a deck's edges whose drop to the finished ground beside them is too tall to step. */
 function deckDrops(design: Design, edges: DerivedEdges, poly: Point[], top: number): Segment[] {
+  return piecesWhere(poly, DECK_PIECE, (m, inward) => {
+    const beside = { x: m.x - inward.x * DECK_BESIDE, z: m.z - inward.z * DECK_BESIDE }
+    return top - walkGroundAt(design, edges, beside) > MAX_DECK_STEP
+  })
+}
+
+/** The stretches of an outline's edges, checked in pieces about `size` long, whose middles `test` accepts. */
+function piecesWhere(poly: Point[], size: number, test: (middle: Point, inward: Point) => boolean): Segment[] {
   const out: Segment[] = []
   for (let i = 0; i < poly.length; i++) {
     const { start, dir, length, inward } = edgeFrame(poly, i)
-    const pieces = Math.max(1, Math.ceil(length / DECK_PIECE))
+    const pieces = Math.max(1, Math.ceil(length / size))
     const at = (k: number): Point => ({ x: start.x + (dir.x * length * k) / pieces, z: start.z + (dir.z * length * k) / pieces })
-    /** Start of the run of too-tall pieces being gathered, or -1. */
+    /** Start of the run of accepted pieces being gathered, or -1. */
     let from = -1
     for (let k = 0; k <= pieces; k++) {
-      const m = at(k + 0.5)
-      const beside = { x: m.x - inward.x * DECK_BESIDE, z: m.z - inward.z * DECK_BESIDE }
-      const tall = k < pieces && top - walkGroundAt(design, edges, beside) > MAX_DECK_STEP
-      if (tall && from < 0) from = k
-      if (!tall && from >= 0) {
+      const accepted = k < pieces && test(at(k + 0.5), inward)
+      if (accepted && from < 0) from = k
+      if (!accepted && from >= 0) {
         out.push({ a: at(from), b: at(k) })
         from = -1
       }

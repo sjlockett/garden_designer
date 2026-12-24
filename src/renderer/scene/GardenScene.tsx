@@ -3,6 +3,8 @@ import { Canvas } from '@react-three/fiber'
 import { Grid } from '@react-three/drei'
 import { LineHandles } from './LineHandles'
 import { LinesMesh } from './LinesMesh'
+import { PondHandles } from './PondHandles'
+import { PondsMesh } from './PondsMesh'
 import { isDrawing, usePlotStore } from '../state/plotStore'
 import { AreaHandles } from './AreaHandles'
 import { AreasMesh } from './AreasMesh'
@@ -64,6 +66,7 @@ export function GardenScene() {
       <TerrainGround />
       <WallsAndSteps />
       <AreasMesh />
+      <PondsMesh />
       <LinesMesh />
       <HouseMesh />
       <Objects />
@@ -88,6 +91,7 @@ export function GardenScene() {
       {mode === 'select' && view !== 'walk' && <TerraceHandles />}
       {mode === 'select' && view !== 'walk' && <AreaHandles />}
       {mode === 'select' && view !== 'walk' && <LineHandles />}
+      {mode === 'select' && view !== 'walk' && <PondHandles />}
 
       <CameraRig />
       <CameraProbe />

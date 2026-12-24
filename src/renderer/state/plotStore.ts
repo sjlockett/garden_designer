@@ -360,7 +360,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     const history = changes ? record(s.history, designOf(s), group) : s.history
     const change = !changes ? null : changesDesign(s, patch, TERRAIN_KEYS) ? 'terrain' : 'areas' in patch && s.ponds.length > 0 ? 'areas' : null
     const notice = change === null ? null : inTheWayNotice(designOf(s), designOf({ ...s, ...patch }), change)
-    set({ ...patch, history, notice })
+    // A measurement of the old design would be wrong.
+    set({ ...(changes && s.tape.length > 0 ? { tape: [] } : {}), ...patch, history, notice })
   }
 
   /** Restore a design from history in a clean select mode, dropping a selection whose target vanished. */

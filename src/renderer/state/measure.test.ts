@@ -64,6 +64,16 @@ describe('tape measure', () => {
     }
   })
 
+  it('a change to the design clears the tape but keeps the tool out', () => {
+    store().startMeasure()
+    store().measureClick(at(0))
+    store().measureClick(at(2))
+    store().setExistingGround({ fall: 0 })
+    expect(store().tape).toHaveLength(2)
+    store().setExistingGround({ fall: 0.5 })
+    expect(store()).toMatchObject({ mode: 'measure', tape: [] })
+  })
+
   it('is refused while drawing, walking, dragging or confirming', () => {
     store().startPond()
     store().drawClick({ x: 0, z: 0 })

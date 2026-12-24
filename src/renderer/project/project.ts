@@ -69,7 +69,8 @@ function tell(question: Question): void {
 }
 
 function updateTitle(): void {
-  document.title = `${unsaved() ? '● ' : ''}${shown(project().name)} – Garden Designer`
+  const title = `${unsaved() ? '● ' : ''}${shown(project().name)} – Garden Designer`
+  if (document.title !== title) document.title = title
 }
 
 /** The design or what counts as saved has changed: plan the next safety copy, or drop the last one. */

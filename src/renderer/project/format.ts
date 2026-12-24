@@ -8,7 +8,7 @@ import { validPoints } from '../lines/lines'
 import { isSimplePolygon, type Point } from '../plot/geometry'
 
 const FORMAT = 'garden-designer'
-/** Raise this when the design's shape changes, and add a step to `migrate` for the version before. */
+/** Raise this when the design’s shape changes, and upgrade files of the version before in `parseDesign`. */
 export const FILE_VERSION = 1
 
 export type ParsedDesign = { ok: true; design: Design } | { ok: false; reason: 'newer' | 'damaged' }

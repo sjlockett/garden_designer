@@ -183,7 +183,7 @@ These follow the agreed outline in section 2. Details (exact defaults, how beds 
 
 They join the placement rules and walk obstacles through their outlines.
 
-**(c) Lines.** These are drawn by clicking points.
+**(c) Lines.** Now detailed in `2026-12-24-lines-design.md`. These are drawn by clicking points.
 - *Fences:* panel fencing with a height.
 - *Garden walls:* brick, with a height and thickness.
 - *Hedging:* a line of plant-like shape with a height and spread.

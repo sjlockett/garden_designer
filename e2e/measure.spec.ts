@@ -69,16 +69,6 @@ const rect = (x0: number, z0: number, x1: number, z1: number): Point[] => [
   { x: x0, z: z1 }
 ]
 
-async function drag(from: Point, to: Point, y: number) {
-  const a = await toScreen(from.x, y, from.z)
-  const b = await toScreen(to.x, y, to.z)
-  await page.mouse.move(a.x, a.y)
-  await page.mouse.down()
-  for (let i = 1; i <= 10; i++) await page.mouse.move(a.x + ((b.x - a.x) * i) / 10, a.y + ((b.y - a.y) * i) / 10)
-  await page.mouse.up()
-  await expect.poll(async () => (await state()).dragging).toBe(false)
-}
-
 
 const labels = (id: string) => page.getByTestId(id).allTextContents()
 const bench = (x: number, z: number) => ({ id: 'i1', name: 'Bench 1', kind: 'item', type: 'bench', position: { x, z }, rotation: 0, width: 1.5, depth: 0.6, height: 0.85 })

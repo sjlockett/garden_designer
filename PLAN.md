@@ -230,7 +230,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Raised beds are level (0.15–1 m high, in timber, brick or sleepers) and decking is level, 0.1 m above its highest ground. Both have sides down to the ground. Plants and furniture stand on the soil or boards.
   - Rules: an area sits on one terrace or on the open slope, and keeps off steps. Beds overlap nothing; paths, gravel and decking may overlap each other. Furniture and structures can't stand in a raised bed. If a terrace change puts an area across an edge or under steps, it gets the warning tint and a message.
   - Walk mode: raised beds block you. You step up onto decking, and its edge blocks where the drop is over 0.25 m.
-  - Speed: the test garden gains 40 areas. The frame rate still needs checking on the development PC (`npm run test:perf`); it couldn't be measured where this part was built, which has no graphics card.
+  - Speed: the test garden gains 40 areas. An edit took 7–8 ms without a graphics card (limit 10 ms). The frame rate still needs checking on the development PC (`npm run test:perf`); it couldn't be measured where this part was built.
   - End-to-end tests: `e2e/areas.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-drawn-areas-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m5b-drawn-areas.md`.
   - Known limits: decking has no steps or height setting, and areas can't be reordered after drawing (the later path or gravel shows on top).
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.

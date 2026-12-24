@@ -1,3 +1,4 @@
+import type { AreaType } from '../areas/types'
 import { useState } from 'react'
 import type { DrawError } from '../plot/draw'
 import { edgeLengths, polygonArea } from '../plot/geometry'
@@ -58,13 +59,25 @@ const DRAW_ERROR_TEXT: Record<DrawError | TerraceError, string> = {
   overlaps: 'The terrace overlaps another terrace. Terraces may share an edge but not overlap.'
 }
 
+const AREA_TITLES: Record<AreaType, string> = {
+  'raised-bed': 'Drawing a raised bed',
+  border: 'Drawing a border',
+  path: 'Drawing a path',
+  gravel: 'Drawing gravel',
+  decking: 'Drawing decking'
+}
+
 export function DrawingHelp() {
-  const terrace = usePlotStore((s) => s.mode === 'draw-terrace')
+  const title = usePlotStore((s) => {
+    if (s.mode === 'draw-terrace') return 'Drawing a terrace'
+    if (s.mode === 'draw-area' && s.drawAreaType !== null) return AREA_TITLES[s.drawAreaType]
+    return 'Drawing the plot'
+  })
   const count = usePlotStore((s) => s.draft?.points.length ?? 0)
   const error = usePlotStore((s) => s.drawError)
   return (
     <section className="panel-section">
-      <h3>{terrace ? 'Drawing a terrace' : 'Drawing the plot'}</h3>
+      <h3>{title}</h3>
       <ul className="help">
         <li>Click on the ground to place corners.</li>
         <li>Click the first corner or press Enter to finish.</li>

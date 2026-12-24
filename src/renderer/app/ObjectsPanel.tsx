@@ -1,7 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { usePlotStore } from '../state/plotStore'
 import type { GardenObject, Item, PlantForm } from '../objects/types'
+import { AreaCatalogue, AreaFields } from './AreaPanel'
 import { LengthInput } from './LengthInput'
+import { DrawingHelp } from './PlotPanel'
 import { CataloguePanel } from './CataloguePanel'
 import { sizeLabel } from '../objects/catalogue'
 import { ITEM_SPECS } from '../objects/items'
@@ -195,10 +197,15 @@ function ObjectFields({ object }: { object: GardenObject }) {
 
 export function ObjectsPanel() {
   const selected = usePlotStore((s) => s.objects.find((o) => o.id === s.selectedObjectId) ?? null)
+  const area = usePlotStore((s) => s.areas.find((a) => a.id === s.selectedAreaId) ?? null)
+  const drawing = usePlotStore((s) => s.mode === 'draw-area')
   return (
     <>
       <CataloguePanel />
+      <AreaCatalogue />
+      {drawing && <DrawingHelp />}
       {selected && <ObjectFields object={selected} />}
+      {area && <AreaFields area={area} />}
     </>
   )
 }

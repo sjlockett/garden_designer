@@ -177,7 +177,7 @@ Each item's **solid footprint** becomes walk obstacle segments, as the bench's f
 
 These follow the agreed outline in section 2. Details (exact defaults, how beds and paths overlap terraces, fence styles) are settled with the user before each part is planned.
 
-**(b) Drawn areas.** These are drawn by clicking corners with the terrace drawing tool, and reshaped by dragging corners as terraces are.
+**(b) Drawn areas.** Now detailed in `2026-12-24-drawn-areas-design.md`, which replaces this paragraph where they differ (decking is level). These are drawn by clicking corners with the terrace drawing tool, and reshaped by dragging corners as terraces are.
 - *Beds:* either raised (timber, brick or sleeper, with a height) or a ground-level border. Plants may stand in beds. Raised beds block the walker and borders don't.
 - *Paths, gravel and decking:* surfaces that follow the slope, drawn just above the ground. Decking has a small thickness.
 

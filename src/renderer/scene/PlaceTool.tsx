@@ -12,10 +12,12 @@ import { MATERIAL_COLOURS, unitGeometry } from './itemLooks'
 import { plantInstanceTransform } from './objectInstances'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
 import { INVALID_COLOUR, noRaycast, STEM_COLOUR } from './objectInteraction'
+import { lilyGeometry, reedGeometry } from './pondPlants'
 import { pickSurface } from './pickSurface'
 import { useDesign, useEdges, useTerrain } from './useDesign'
 
 const PREVIEW_OPACITY = 0.5
+const POND_PLANT_COLOUR = '#5f9a45'
 
 /** Place mode: a see-through preview of the object to place under the pointer; click to place it there. */
 export function PlaceTool() {
@@ -88,6 +90,9 @@ export function PlacePreview({ id, at }: { id: CatalogueId; at: Point }) {
   )
   useLayoutEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials])
 
+  const waterPlant = useMemo(() => (id === 'reeds' ? reedGeometry() : id === 'lily' ? lilyGeometry() : null), [id])
+  useLayoutEffect(() => () => waterPlant?.dispose(), [waterPlant])
+
   const material = (colour: string) => (
     <meshStandardMaterial color={blocked ? INVALID_COLOUR : colour} transparent opacity={PREVIEW_OPACITY} depthWrite={false} />
   )
@@ -102,8 +107,10 @@ export function PlacePreview({ id, at }: { id: CatalogueId; at: Point }) {
           rotation-x={crown.shape === 'cone' ? Math.PI : 0}
           raycast={noRaycast}
         >
-          {crown.shape === 'cone' ? <coneGeometry args={[0.5, 1, 8]} /> : <icosahedronGeometry args={[0.5, 1]} />}
-          {material(crown.colour)}
+          {crown.shape === 'cone' && <coneGeometry args={[0.5, 1, 8]} />}
+          {crown.shape === 'round' && <icosahedronGeometry args={[0.5, 1]} />}
+          {waterPlant && <primitive object={waterPlant} attach="geometry" />}
+          {material(waterPlant ? POND_PLANT_COLOUR : crown.colour)}
         </mesh>
         {stem !== null && (
           <mesh position={[stem.position.x, stem.position.y, stem.position.z]} scale={[stem.scale.x, stem.scale.y, stem.scale.z]} raycast={noRaycast}>

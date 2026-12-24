@@ -1,13 +1,15 @@
 import { pointInPolygon, polygonsOverlap, polygonWithin, type Point } from '../plot/geometry'
 import { flightFootprints, wallFootprints, type DerivedEdges } from '../terrain/edges'
-import type { Design, Terrain } from '../terrain/types'
+import type { Design, Ground, Terrain } from '../terrain/types'
 import { lineShapesFor } from '../lines/path'
+import { nearPond, overWater, pondPlantConflict } from '../ponds/shape'
 import { ITEM_SPECS, overallFootprint, solidFootprints } from './items'
+import { isPondPlant } from './plant'
 import type { GardenObject, Item, ItemType } from './types'
 
-export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'bed' | 'line' | 'item' | 'plant'
+export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'bed' | 'pond' | 'dry' | 'deep' | 'line' | 'item' | 'plant'
 
-const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'bed', 'line', 'item', 'plant']
+const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'bed', 'pond', 'dry', 'deep', 'line', 'item', 'plant']
 const SEARCH_RADIUS = 5
 const MIN_OFFSET = 0.5
 
@@ -103,6 +105,17 @@ function terrainConflicts(o: GardenObject, { walls, flights }: Footprints, found
   if (shapesOverlap(solids, flights)) found.add('flight')
 }
 
+/** What keeps `o` from standing where the ponds are; pond plants need the water that everything else keeps off. */
+function pondConflicts(ground: Ground, edges: DerivedEdges, o: GardenObject, found: Set<Conflict>, mine?: Placed): void {
+  if (o.kind === 'plant' && isPondPlant(o.form)) {
+    const c = pondPlantConflict(ground, edges, o)
+    if (c !== null) found.add(c)
+  } else if (nearPond(ground.ponds, o.kind === 'item' ? reachOf(o) : boxOf([o.position]))) {
+    const polys = o.kind === 'plant' ? [[o.position]] : (mine ?? placed(o)).solids.map((s) => s.poly)
+    if (polys.some((poly) => overWater(ground, poly))) found.add('pond')
+  }
+}
+
 /** The first other item that `o` overlaps (a plant by its centre on solid parts, an item by itemsClash), if any. */
 function overlappedItem(others: GardenObject[], o: GardenObject, mine?: Placed): Item | undefined {
   if (o.kind === 'plant') {
@@ -144,6 +157,7 @@ export function conflicts(
     if (design.areas.some((a) => a.type === 'raised-bed' && shapesOverlap(mine.solids, [shape(a.outline)]))) found.add('bed')
     if (others.some((x) => x.kind === 'plant' && touchesAny(x.position, mine.solids))) found.add('plant')
   }
+  pondConflicts(design, edges, o, found, mine)
   const lines = lineShapesFor(design)
   if (mine === undefined ? touchesAny(o.position, lines) : shapesOverlap(mine.solids, lines)) found.add('line')
   if (overlappedItem(others, o, mine) !== undefined) found.add('item')
@@ -156,16 +170,17 @@ export function noWorse<C>(before: C[], after: C[]): boolean {
 }
 
 /**
- * Ids of objects standing on a wall or step flight, e.g. after a terrace edit. Each object is tested against the
- * footprints only (objects x footprints), never against the other objects.
+ * Ids of objects standing on a wall or step flight, e.g. after a terrace edit, or over water, e.g. after a deck is
+ * removed. Each object is tested against the footprints and ponds only, never against the other objects.
  */
 export function objectsInTheWay(design: Omit<Design, 'lines'>, edges: DerivedEdges): string[] {
   const footprints = footprintsOf(design, edges)
-  if (footprints.walls.length === 0 && footprints.flights.length === 0) return []
+  if (footprints.walls.length === 0 && footprints.flights.length === 0 && design.ponds.length === 0) return []
   return design.objects
     .filter((o) => {
       const found = new Set<Conflict>()
       terrainConflicts(o, footprints, found)
+      pondConflicts(design, edges, o, found)
       return found.size > 0
     })
     .map((o) => o.id)
@@ -194,6 +209,12 @@ export function conflictMessage(c: Conflict, itemType?: ItemType): string {
       return 'That spot is on a flight of steps.'
     case 'bed':
       return 'That spot is in a raised bed.'
+    case 'pond':
+      return 'That spot is in a pond or on its edging.'
+    case 'dry':
+      return 'Reeds and water lilies only go in a pond.'
+    case 'deep':
+      return 'The water is too deep for reeds there. They grow on a pond’s shelf or in shallow water.'
     case 'line':
       return 'That spot is on a fence, wall or hedge.'
     case 'item':

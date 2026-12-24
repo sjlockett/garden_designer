@@ -3,12 +3,13 @@ import { solidFootprints } from '../objects/items'
 import type { GardenObject } from '../objects/types'
 import { flightFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
+import { overWater } from '../ponds/shape'
 import { lineThickness, segmentCount, validPoints } from './lines'
 import { lineSegments, lineShapesFor, segmentQuad } from './path'
 import type { Line } from './types'
 
 /** In the order they are reported. */
-export type LineConflict = 'invalid-shape' | 'outside-plot' | 'flight' | 'object'
+export type LineConflict = 'invalid-shape' | 'outside-plot' | 'flight' | 'pond' | 'object'
 
 const quadsOf = (boundary: Point[], line: Line): Point[][] =>
   lineSegments(boundary, line).map((g) => segmentQuad(g, lineThickness(line)))
@@ -42,6 +43,7 @@ export function lineConflicts(design: Design, edges: DerivedEdges, line: Line): 
   if (!insidePlot(design.boundary, line)) found.push('outside-plot')
   const quads = quadsOf(design.boundary, line)
   if (flightFootprints(edges).some((f) => quads.some((q) => polygonsOverlap(q, f)))) found.push('flight')
+  if (quads.some((q) => overWater(design, q))) found.push('pond')
   if (objectInLine(design.objects, quads) !== undefined) found.push('object')
   return found
 }
@@ -54,16 +56,18 @@ export function lineConflictMessage(design: Design, line: Line, c: LineConflict)
       return 'That line goes outside the plot.'
     case 'flight':
       return 'That line crosses a flight of steps.'
+    case 'pond':
+      return 'That line goes over a pond or its edging.'
     case 'object':
       return `That line would go through ${objectInLine(design.objects, quadsOf(design.boundary, line))?.name ?? 'an object'}.`
   }
 }
 
-/** Ids of the lines standing on steps, e.g. after steps are added under them. */
-export function linesInTheWay(design: Pick<Design, 'lines' | 'boundary'>, edges: DerivedEdges): string[] {
+/** Ids of the lines standing on steps or over water, e.g. after steps are added under them or a deck is removed. */
+export function linesInTheWay(design: Pick<Design, 'lines' | 'boundary' | 'areas' | 'ponds'>, edges: DerivedEdges): string[] {
   const flights = flightFootprints(edges)
-  if (flights.length === 0) return []
-  const hit = lineShapesFor(design).filter((s) => flights.some((f) => polygonsOverlap(s.poly, f)))
+  if (flights.length === 0 && design.ponds.length === 0) return []
+  const hit = lineShapesFor(design).filter((s) => flights.some((f) => polygonsOverlap(s.poly, f)) || overWater(design, s.poly))
   return [...new Set(hit.map((s) => s.line.id))]
 }
 

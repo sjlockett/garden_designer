@@ -4,10 +4,11 @@ import { ITEM_SPECS, newItem } from './items'
 import { newPlant, PLANT_FORMS } from './plant'
 import type { CatalogueId, GardenObject, ItemType, PlantForm } from './types'
 
-export const CATALOGUE: { group: 'Plants' | 'Furniture' | 'Structures'; ids: CatalogueId[] }[] = [
+export const CATALOGUE: { group: 'Plants' | 'Furniture' | 'Structures' | 'Water'; ids: CatalogueId[] }[] = [
   { group: 'Plants', ids: ['tree', 'shrub', 'perennial', 'grass'] },
   { group: 'Furniture', ids: ['bench', 'table', 'chair', 'lounger', 'parasol'] },
   { group: 'Structures', ids: ['shed', 'greenhouse', 'summerhouse', 'pergola'] },
+  { group: 'Water', ids: ['reeds', 'lily'] },
 ]
 
 export const isPlantForm = (id: CatalogueId): id is PlantForm => id in PLANT_FORMS

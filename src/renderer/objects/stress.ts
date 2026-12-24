@@ -5,6 +5,7 @@ import { defaultHouse } from '../house/house'
 import { newLine } from '../lines/lines'
 import type { Line, LineType } from '../lines/types'
 import type { Design } from '../terrain/types'
+import { newPond } from '../ponds/ponds'
 import { newItem, POLE_SIZE } from './items'
 import { newPlant } from './plant'
 import type { GardenObject, Item, ItemType, PlantForm } from './types'
@@ -59,6 +60,10 @@ function stressAreas(): Area[] {
   return areas
 }
 
+/** 3 ponds down the middle lane, well beyond the walk start. */
+const stressPonds = () =>
+  [2, 6, 10].map((z, i) => newPond(`o${i + 1}`, i + 1, [{ x: -0.7, z }, { x: 0.7, z }, { x: 0.7, z: z + 3 }, { x: -0.7, z: z + 3 }]))
+
 /** 6 lines: a fence round the three sides away from the house, and hedges, walls and a picket fence just inside it. */
 function stressLines(): Line[] {
   const [x, z] = [WIDTH / 2, LENGTH / 2]
@@ -76,7 +81,7 @@ function stressLines(): Line[] {
 }
 
 /**
- * A 40 x 30 m plot with the default house, 40 drawn areas, 6 lines, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
+ * A 40 x 30 m plot with the default house, 40 drawn areas, 3 ponds, 6 lines, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
  * performance check. Every object is valid (no conflicts), and the area around the walk start stays clear.
  */
 export function stressDesign(): Design {
@@ -138,6 +143,7 @@ export function stressDesign(): Design {
     terraces: [],
     house: defaultHouse(boundary),
     areas: stressAreas(),
+    ponds: stressPonds(),
     lines: stressLines(),
     objects
   }

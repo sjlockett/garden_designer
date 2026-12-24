@@ -4,11 +4,12 @@ import type { GardenObject, Item, PlantForm } from '../objects/types'
 import { AreaCatalogue, AreaFields } from './AreaPanel'
 import { LengthInput } from './LengthInput'
 import { LineCatalogue, LineFields } from './LinePanel'
+import { PondFields } from './PondPanel'
 import { DrawingHelp } from './PlotPanel'
 import { CataloguePanel } from './CataloguePanel'
 import { sizeLabel } from '../objects/catalogue'
 import { ITEM_SPECS } from '../objects/items'
-import { PLANT_FORMS } from '../objects/plant'
+import { isPondPlant, PLANT_FORMS } from '../objects/plant'
 
 const NOT_ACCEPTED = 'That value was not accepted'
 
@@ -101,6 +102,8 @@ function ItemSizeFields({ object }: { object: Item }) {
 function ObjectFields({ object }: { object: GardenObject }) {
   const { moveObject, setItemRotation, updatePlant, duplicateObject, deleteObject } = usePlotStore.getState()
   const { id, position } = object
+  // A land plant can't become a pond plant where it stands, or the other way round.
+  const forms = (Object.keys(PLANT_FORMS) as PlantForm[]).filter((f) => object.kind === 'plant' && isPondPlant(f) === isPondPlant(object.form))
   return (
     <section className="panel-section">
       <label className="field">
@@ -155,7 +158,7 @@ function ObjectFields({ object }: { object: GardenObject }) {
               data-testid="plant-form"
               onChange={(e) => updatePlant(id, { form: e.target.value as PlantForm })}
             >
-              {(Object.keys(PLANT_FORMS) as PlantForm[]).map((f) => (
+              {forms.map((f) => (
                 <option key={f} value={f}>
                   {PLANT_FORMS[f].label}
                 </option>
@@ -200,7 +203,8 @@ export function ObjectsPanel() {
   const selected = usePlotStore((s) => s.objects.find((o) => o.id === s.selectedObjectId) ?? null)
   const area = usePlotStore((s) => s.areas.find((a) => a.id === s.selectedAreaId) ?? null)
   const line = usePlotStore((s) => s.lines.find((l) => l.id === s.selectedLineId) ?? null)
-  const drawing = usePlotStore((s) => s.mode === 'draw-area' || s.mode === 'draw-line')
+  const drawing = usePlotStore((s) => s.mode === 'draw-area' || s.mode === 'draw-line' || s.mode === 'draw-pond')
+  const pond = usePlotStore((s) => s.ponds.find((o) => o.id === s.selectedPondId) ?? null)
   return (
     <>
       <CataloguePanel />
@@ -210,6 +214,7 @@ export function ObjectsPanel() {
       {selected && <ObjectFields object={selected} />}
       {area && <AreaFields area={area} />}
       {line && <LineFields line={line} />}
+      {pond && <PondFields pond={pond} />}
     </>
   )
 }

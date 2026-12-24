@@ -79,6 +79,7 @@ export function DrawingHelp() {
     if (s.mode === 'draw-terrace') return 'Drawing a terrace'
     if (s.mode === 'draw-area' && s.drawAreaType !== null) return AREA_TITLES[s.drawAreaType]
     if (s.mode === 'draw-line' && s.drawLineType !== null) return LINE_TITLES[s.drawLineType]
+    if (s.mode === 'draw-pond') return 'Drawing a pond'
     return 'Drawing the plot'
   })
   const line = usePlotStore((s) => s.mode === 'draw-line')

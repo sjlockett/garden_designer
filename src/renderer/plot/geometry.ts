@@ -250,3 +250,25 @@ export function edgeFrame(
     inward: inwardNormal(poly, i)
   }
 }
+
+/** A mitred corner reaches at most this many thicknesses, so a very sharp corner doesn't spike. */
+const MAX_MITRE = 3
+
+/** Each corner of the outline moved so every edge moves in by `t`, or out if it is negative (outline order kept). */
+export function mitredInset(outline: Point[], t: number): Point[] {
+  const n = outline.length
+  return outline.map((p, i) => {
+    const a = inwardNormal(outline, (i + n - 1) % n)
+    const b = inwardNormal(outline, i)
+    const k = t / Math.max(1e-6, 1 + a.x * b.x + a.z * b.z)
+    let dx = (a.x + b.x) * k
+    let dz = (a.z + b.z) * k
+    const length = Math.hypot(dx, dz)
+    const limit = Math.abs(t) * MAX_MITRE
+    if (length > limit) {
+      dx *= limit / length
+      dz *= limit / length
+    }
+    return { x: p.x + dx, z: p.z + dz }
+  })
+}

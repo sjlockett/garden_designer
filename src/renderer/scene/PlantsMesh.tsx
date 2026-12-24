@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, ConeGeometry, CylinderGeometry, IcosahedronGeometry, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
+import { Color, ConeGeometry, CylinderGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { plantBaseHeight } from '../objects/ground'
 import { inTheWayFor } from '../objects/derived'
+import { isPondPlant } from '../objects/plant'
 import type { Plant } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import {
@@ -17,6 +18,7 @@ import {
   type ObjectPointerDown
 } from './objectInteraction'
 import { growCapacity, instancesToRewrite, lightnessVariation, plantInstanceTransform, type Vec3 } from './objectInstances'
+import { lilyGeometry, reedGeometry } from './pondPlants'
 import { useEdges, useGround } from './useDesign'
 
 const scratch = new Object3D()
@@ -38,8 +40,10 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
   const groups = useMemo(() => {
     const make = (list: Plant[]) => ({ list, indexOf: new Map(list.map((p, i) => [p.id, i])) })
     return {
-      round: make(plants.filter((p) => p.form !== 'grass')),
+      round: make(plants.filter((p) => p.form !== 'grass' && !isPondPlant(p.form))),
       cone: make(plants.filter((p) => p.form === 'grass')),
+      reeds: make(plants.filter((p) => p.form === 'reeds')),
+      pads: make(plants.filter((p) => p.form === 'lily')),
       stem: make(plants.filter((p) => p.form === 'tree' || p.form === 'shrub'))
     }
   }, [plants])
@@ -54,6 +58,9 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
   // Wide end up, base on the unit's lower face: a grass tuft fanning out towards its top.
   const coneGeometry = useMemo(() => new ConeGeometry(0.5, 1, 8).rotateX(Math.PI), [])
   const stemGeometry = useMemo(() => new CylinderGeometry(0.5, 0.5, 1, 6), [])
+  const reedsGeometry = useMemo(reedGeometry, [])
+  const padsGeometry = useMemo(lilyGeometry, [])
+  const waterMaterial = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', vertexColors: true, side: DoubleSide }), [])
   const crownMaterial = useMemo(() => new MeshStandardMaterial({ color: '#ffffff', flatShading: true }), [])
   const stemMaterial = useMemo(() => new MeshStandardMaterial({ color: '#ffffff' }), [])
   useLayoutEffect(
@@ -63,13 +70,18 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
       stemGeometry.dispose()
       crownMaterial.dispose()
       stemMaterial.dispose()
+      reedsGeometry.dispose()
+      padsGeometry.dispose()
+      waterMaterial.dispose()
     },
-    [roundGeometry, coneGeometry, stemGeometry, crownMaterial, stemMaterial]
+    [roundGeometry, coneGeometry, stemGeometry, crownMaterial, stemMaterial, reedsGeometry, padsGeometry, waterMaterial]
   )
 
   const roundRef = useRef<InstancedMesh>(null)
   const coneRef = useRef<InstancedMesh>(null)
   const stemRef = useRef<InstancedMesh>(null)
+  const reedsRef = useRef<InstancedMesh>(null)
+  const padsRef = useRef<InstancedMesh>(null)
   /** What the instances were last fully written from, and the override drawn then. */
   const written = useRef<{ inputs: unknown[]; overrideId: string | null } | null>(null)
 
@@ -77,8 +89,10 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     const roundMesh = roundRef.current
     const coneMesh = coneRef.current
     const stemMesh = stemRef.current
-    if (roundMesh === null || coneMesh === null || stemMesh === null) return
-    const inputs = [plants, ground, edges, flagged, selectedId, view, roundMesh, coneMesh, stemMesh]
+    const reedsMesh = reedsRef.current
+    const padsMesh = padsRef.current
+    if (roundMesh === null || coneMesh === null || stemMesh === null || reedsMesh === null || padsMesh === null) return
+    const inputs = [plants, ground, edges, flagged, selectedId, view, roundMesh, coneMesh, stemMesh, reedsMesh, padsMesh]
     const last = written.current
     const unchanged = last !== null && inputs.every((x, i) => x === last.inputs[i])
     const overrideId = override?.id ?? null
@@ -121,6 +135,8 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     }
     sync(roundMesh, groups.round, writeCrown(roundMesh))
     sync(coneMesh, groups.cone, writeCrown(coneMesh))
+    sync(reedsMesh, groups.reeds, writeCrown(reedsMesh))
+    sync(padsMesh, groups.pads, writeCrown(padsMesh))
     sync(stemMesh, groups.stem, (original, i) => {
       const { moved, t } = transformOf(original)
       if (t.stem === null) return
@@ -148,6 +164,8 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     <group>
       <instancedMesh key={`round-${cap}`} ref={roundRef} args={[roundGeometry, crownMaterial, cap]} castShadow receiveShadow frustumCulled={false} raycast={raycast} {...handlers(groups.round.list)} />
       <instancedMesh key={`cone-${cap}`} ref={coneRef} args={[coneGeometry, crownMaterial, cap]} castShadow receiveShadow frustumCulled={false} raycast={raycast} {...handlers(groups.cone.list)} />
+      <instancedMesh key={`reeds-${cap}`} ref={reedsRef} args={[reedsGeometry, waterMaterial, cap]} castShadow receiveShadow frustumCulled={false} raycast={raycast} {...handlers(groups.reeds.list)} />
+      <instancedMesh key={`pads-${cap}`} ref={padsRef} args={[padsGeometry, waterMaterial, cap]} receiveShadow frustumCulled={false} raycast={raycast} {...handlers(groups.pads.list)} />
       <instancedMesh key={`stem-${cap}`} ref={stemRef} args={[stemGeometry, stemMaterial, cap]} castShadow receiveShadow frustumCulled={false} raycast={raycast} {...handlers(groups.stem.list)} />
     </group>
   )

@@ -39,9 +39,9 @@ export function flatGeometry(
   return geometry
 }
 
-/** The plot polygon with terrace holes, triangulated, at the existing ground height, facing up. */
-export function buildGroundGeometry(design: Terrain): BufferGeometry {
-  return flatGeometry(design.boundary, design.terraces.map((t) => t.outline), (p) => existingHeightAt(design, p))
+/** The plot polygon with holes for the terraces and for `ponds` (outlines), triangulated, at the existing ground height, facing up. */
+export function buildGroundGeometry(design: Terrain, ponds: Point[][] = []): BufferGeometry {
+  return flatGeometry(design.boundary, [...design.terraces.map((t) => t.outline), ...ponds], (p) => existingHeightAt(design, p))
 }
 
 /**

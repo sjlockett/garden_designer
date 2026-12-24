@@ -57,7 +57,7 @@ async function clearObjects() {
   await page.evaluate(() => {
     const store = (window as unknown as { __gardenTest: { store: { getState(): any } } }).__gardenTest.store
     const s = store.getState()
-    s.loadDesign({ boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: [], lines: [], objects: [] })
+    s.loadDesign({ boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: [], ponds: [], lines: [], objects: [] })
   })
   await expect.poll(count).toBe(0)
 }

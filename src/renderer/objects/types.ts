@@ -1,6 +1,6 @@
 import type { Point } from '../plot/geometry'
 
-export type PlantForm = 'tree' | 'shrub' | 'perennial' | 'grass'
+export type PlantForm = 'tree' | 'shrub' | 'perennial' | 'grass' | 'reeds' | 'lily'
 
 export type Plant = { id: string; name: string; kind: 'plant'; form: PlantForm; position: Point; height: number; spread: number }
 

@@ -3,6 +3,7 @@ import { areasInTheWay } from '../areas/rules'
 import type { Area } from '../areas/types'
 import { linesInTheWay } from '../lines/rules'
 import type { Line } from '../lines/types'
+import { pondsInTheWay } from '../ponds/rules'
 import type { Design, Ground, Terrain } from '../terrain/types'
 import type { GardenObject } from './types'
 import { objectsInTheWay } from './placement'
@@ -28,14 +29,17 @@ export function edgesFor(terrain: Terrain): DerivedEdges {
   return lastEdges.edges
 }
 
-let lastInTheWay: { key: EdgesKey; objects: GardenObject[]; ids: Set<string> } | null = null
+type Decks = Pick<Ground, 'areas' | 'ponds'>
+const sameDecks = (a: Decks, b: Decks): boolean => a.areas === b.areas && a.ponds === b.ponds
 
-/** Ids of the objects on a wall or step flight, reused until the terrain (not its ground type) or the objects change. */
+let lastInTheWay: { key: EdgesKey & Decks; objects: GardenObject[]; ids: Set<string> } | null = null
+
+/** Ids of the objects on a wall or step flight or over water, reused until the terrain (not its ground type), the areas, the ponds or the objects change. */
 export function inTheWayFor(design: Omit<Design, 'lines'>): Set<string> {
-  if (lastInTheWay === null || !sameEdgesKey(lastInTheWay.key, design) || lastInTheWay.objects !== design.objects) {
-    const { boundary, existing, terraces, house } = design
+  if (lastInTheWay === null || !sameEdgesKey(lastInTheWay.key, design) || !sameDecks(lastInTheWay.key, design) || lastInTheWay.objects !== design.objects) {
+    const { boundary, existing, terraces, house, areas, ponds } = design
     lastInTheWay = {
-      key: { boundary, existing, terraces, house },
+      key: { boundary, existing, terraces, house, areas, ponds },
       objects: design.objects,
       ids: new Set(objectsInTheWay(design, edgesFor(design)))
     }
@@ -54,13 +58,18 @@ export function areasInTheWayFor(ground: Ground): Set<string> {
   return lastAreasInTheWay.ids
 }
 
-let lastLinesInTheWay: { key: EdgesKey; lines: Line[]; ids: Set<string> } | null = null
+let lastLinesInTheWay: { key: EdgesKey & Decks; lines: Line[]; ids: Set<string> } | null = null
 
-/** Ids of the fences, walls and hedges standing on steps, reused until the terrain or the lines change. */
-export function linesInTheWayFor(design: Omit<Design, 'areas' | 'objects'>): Set<string> {
-  if (lastLinesInTheWay === null || !sameEdgesKey(lastLinesInTheWay.key, design) || lastLinesInTheWay.lines !== design.lines) {
-    const { boundary, existing, terraces, house, lines } = design
-    lastLinesInTheWay = { key: { boundary, existing, terraces, house }, lines, ids: new Set(linesInTheWay(design, edgesFor(design))) }
+/** Ids of the fences, walls and hedges standing on steps or over water, reused until the ground or the lines change. */
+export function linesInTheWayFor(design: Omit<Design, 'objects'>): Set<string> {
+  if (lastLinesInTheWay === null || !sameEdgesKey(lastLinesInTheWay.key, design) || !sameDecks(lastLinesInTheWay.key, design) || lastLinesInTheWay.lines !== design.lines) {
+    const { boundary, existing, terraces, house, areas, ponds, lines } = design
+    lastLinesInTheWay = { key: { boundary, existing, terraces, house, areas, ponds }, lines, ids: new Set(linesInTheWay(design, edgesFor(design))) }
   }
   return lastLinesInTheWay.ids
+}
+
+/** Ids of the ponds a terrain change has left across a terrace edge, on a wall or on steps. Each pond's shape is cached. */
+export function pondsInTheWayFor(ground: Omit<Ground, 'areas'>): Set<string> {
+  return new Set(ground.ponds.length === 0 ? [] : pondsInTheWay(ground, edgesFor(ground)))
 }

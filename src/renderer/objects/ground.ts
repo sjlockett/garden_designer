@@ -2,11 +2,17 @@ import type { Point } from '../plot/geometry'
 import type { DerivedEdges } from '../terrain/edges'
 import type { Ground } from '../terrain/types'
 import { walkGroundAt } from '../walk/ground'
+import { pondAt } from '../ponds/shape'
 import { supportPoints } from './items'
+import { isPondPlant } from './plant'
 import type { Item, Plant } from './types'
 
-/** The finished ground under a plant: terrain, raised to any step, bed soil or deck there. */
+/** The finished ground under a plant: terrain, raised to any step, bed soil or deck there. A lily floats, and reeds root in the pond's floor. */
 export function plantBaseHeight(design: Ground, edges: DerivedEdges, p: Plant): number {
+  if (isPondPlant(p.form)) {
+    const pond = pondAt(design, edges, p.position)
+    if (pond !== null) return p.form === 'lily' ? pond.water : pond.floorAt(p.position)
+  }
   return walkGroundAt(design, edges, p.position)
 }
 

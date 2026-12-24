@@ -1,6 +1,6 @@
 # Milestone 5 part (b): Drawn areas (design)
 
-**Status:** draft, awaiting the user's approval.
+**Status:** approved by the user (2026-12-24).
 **Builds on:** `2026-12-14-catalogue-design.md` (sections 2, 3 and 6), the terrace drawing tools (`scene/DrawOutlineTool.tsx`, `scene/TerraceHandles.tsx`), the placement rules (`objects/placement.ts`), walking (`walk/ground.ts`, `walk/obstacles.ts`) and the store (`state/plotStore.ts`).
 
 "*My call*" marks a choice made by the builder of this design, not by the user.
@@ -93,7 +93,7 @@ The catalogue gains two groups:
 - **Refused outline:** the drawing stays open with a message, as for a terrace.
 - **Select:** click the area in select mode. Terrace, object and area selections are exclusive. An object standing on an area is picked first.
 - **Reshape:** drag a corner, or type an edge length. A refused shape springs back with a message.
-- **Move (*my call*):** drag the area itself, snapped to the grid. It commits once on release, and Esc cancels.
+- **Move (*my call*):** select the area, then drag it, snapped to the grid. An unselected area doesn't catch the drag, so you can still turn the view from a large path or deck. It commits once on release, and Esc cancels.
   - **Plants inside a bed move with it**, in the same undo step. If a plant would land somewhere it isn't allowed, the whole move is refused.
   - Nothing moves with a path, gravel or decking.
 - **Duplicate:** copies the area to the nearest free spot, without its plants (*my call*).

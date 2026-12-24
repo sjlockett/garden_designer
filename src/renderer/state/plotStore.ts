@@ -786,9 +786,11 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       const edges = edgesFor(design)
       const box = bounds(line.points)
       const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ)
+      const plot = bounds(design.boundary)
       const fits = (d: Point): boolean => {
+        // The cheap checks first: most spots for a long line are outside the plot.
+        if (box.minX + d.x < plot.minX - EPS || box.maxX + d.x > plot.maxX + EPS || box.minZ + d.z < plot.minZ - EPS || box.maxZ + d.z > plot.maxZ + EPS) return false
         const moved = { ...line, points: movedOutline(line.points, d) }
-        // The cheap check first: most spots for a long line are outside the plot.
         return linesOutside(design.boundary, [moved]).length === 0 && lineConflicts(design, edges, moved).length === 0
       }
       const delta = nearestFree(s.snapStep, fits, reach)

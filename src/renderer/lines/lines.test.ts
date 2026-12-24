@@ -63,7 +63,8 @@ describe('footprints', () => {
 
   it('a fence round the whole plot stays inside it, corners included, in either direction', () => {
     const skewed = P([-5, -4], [5, -4], [6, 3], [0, 5], [-5, 4])
-    for (const plot of [PLOT, skewed, [...skewed].reverse()]) {
+    const ell = P([-4, -4], [4, -4], [4, 1], [1, 1], [1, 4], [-4, 4])
+    for (const plot of [PLOT, skewed, [...skewed].reverse(), ell, [...ell].reverse()]) {
       const qs = quads(newLine('hedge', 'l1', 1, plot, true), plot)
       expect(qs).toHaveLength(plot.length)
       // A hair of rounding is allowed at the corners.

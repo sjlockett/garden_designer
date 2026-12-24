@@ -196,8 +196,8 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - End-to-end tests: `e2e/objects.spec.ts`; performance check: `e2e/perf.spec.ts`.
   - Design: `docs/superpowers/specs/2026-12-10-placement-design.md`. Plan: `docs/superpowers/plans/2026-12-10-m4-placement.md`.
   - **Must handle in later milestones:**
-    - M5: done for single items in part (a) (each item type has its own footprints in `objects/items.ts`). Beds, paths, gravel and decking: done in part (b) (`areas/`). Still to do in part (c): fences, walls and hedging need their outlines in the placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`). Plants may need rotation once their shapes stop being round.
-    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`, `a`) past the loaded ids. Use it for file load. Undo history isn't saved.
+    - M5: done for single items in part (a) (each item type has its own footprints in `objects/items.ts`). Beds, paths, gravel and decking: done in part (b) (`areas/`). Fences, walls and hedging: done in part (c) (`lines/`), with their outlines in the placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`). Plants may need rotation once their shapes stop being round.
+    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`, `a`, `l`) past the loaded ids. Use it for file load. Undo history isn't saved.
   - Deferred polish from review:
     - A flagged object may be moved from one wall onto another (the "no worse" rule compares kinds of conflict, not which wall or bench).
     - The test hooks (`window.__gardenTest`, including the stress-garden loader) are present in every build.
@@ -233,6 +233,14 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Speed: the test garden gains 40 areas. An edit took 7–8 ms without a graphics card (limit 10 ms). The frame rate still needs checking on the development PC (`npm run test:perf`); it couldn't be measured where this part was built.
   - End-to-end tests: `e2e/areas.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-drawn-areas-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m5b-drawn-areas.md`.
   - Known limits: decking has no steps or height setting, and areas can't be reordered after drawing (the later path or gravel shows on top).
+- **Milestone 5 part (c) done (2026-12-24), which completes the catalogue:**
+  - The Objects tab gains Boundaries: Fence, Garden wall and Hedge. Click points along the line and press Enter, or click the first point to close a loop. Select a line to drag it, drag its points, type its sizes, duplicate or delete it. Everything can be undone.
+  - Fences have two styles: panels (1.8 m) and picket (0.9 m). Fences and walls go down a slope in level steps of at most 1.8 m; hedges follow the ground.
+  - Lines may cross terrace edges, areas and each other, but not steps, furniture, buildings or plant centres. A line along the plot boundary sits just inside it.
+  - Walk mode: fences and walls always block; hedges block from 0.6 m high, over 70% of their width.
+  - Speed: the test garden gains 6 lines. An edit took 5.6 ms without a graphics card (limit 10 ms). The frame rate still needs checking on the development PC (`npm run test:perf`).
+  - End-to-end tests: `e2e/lines.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-lines-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m5c-lines.md`.
+  - Known limits: no gates (leave a gap between two lines).
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

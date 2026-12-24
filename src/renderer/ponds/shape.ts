@@ -5,6 +5,7 @@ import {
   isSimplePolygon,
   mitredInset,
   pointInPolygon,
+  polygonArea,
   polygonsOverlap,
   polygonWithin,
   type Bounds,
@@ -126,6 +127,19 @@ function makeShape(terrain: Terrain, edges: DerivedEdges, pond: Pond): PondShape
     rings,
     floorAt
   }
+}
+
+/** The water in the pond, in cubic metres. Between two rings the area changes as a square, so Simpson's rule is exact. */
+export function pondVolume({ pond, rings, water }: PondShape): number {
+  const lowest = water + WATER_DROP
+  const mix = (a: Point[], b: Point[], t: number): Point[] => a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * t, z: p.z + (b[i].z - p.z) * t }))
+  // An upright side is one outline; the bank above a shelf leans in from the outline.
+  const surface = mix(pond.outline, rings[0].poly, WATER_DROP / (lowest - rings[0].y))
+  const loops: Ring[] = [{ poly: surface, y: water }, ...rings]
+  return loops.slice(1).reduce((sum, b, i) => {
+    const a = loops[i]
+    return sum + ((a.y - b.y) / 6) * (polygonArea(a.poly) + 4 * polygonArea(mix(a.poly, b.poly, 0.5)) + polygonArea(b.poly))
+  }, 0)
 }
 
 /** Shapes are kept per pond until the terrain (and so its edges) changes. */

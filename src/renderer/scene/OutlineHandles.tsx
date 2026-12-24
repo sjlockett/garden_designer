@@ -5,6 +5,7 @@ import { Line } from '@react-three/drei'
 import type { Mesh } from 'three'
 import { snapPoint, type Point } from '../plot/geometry'
 import { usePlotStore } from '../state/plotStore'
+import { EdgeLabel, type V3 } from './Dimensions'
 import { pointOnSurface } from './pickSurface'
 
 const HANDLE_COLOUR = '#f28c28'
@@ -61,7 +62,7 @@ function Handle({ position, active, onDown, onMove, onUp, onCancel }: {
 /** Handles float this far above the outline. */
 const LIFT = 0.05
 
-/** Corner handles on a drawn outline or line; drag one to reshape it. */
+/** Corner handles on a drawn outline or line; drag one to reshape it. Each edge shows its length. */
 export function OutlineHandles({ id, outline: committed, closed = true, heightAt, onCommit }: {
   id: string
   outline: Point[]
@@ -153,6 +154,10 @@ export function OutlineHandles({ id, outline: committed, closed = true, heightAt
   return (
     <group>
       {drag && <Line points={(closed ? [...outline, outline[0]] : outline).map((p): [number, number, number] => [p.x, heightAt(p) + LIFT, p.z])} color={HANDLE_ACTIVE} lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />}
+      {(closed ? outline : outline.slice(1)).map((_, i) => {
+        const [a, b] = [outline[i], outline[(i + 1) % outline.length]].map((p): V3 => [p.x, heightAt(p) + LIFT, p.z])
+        return <EdgeLabel key={i} a={a} b={b} />
+      })}
       {outline.map((p, i) => (
         <Handle
           key={i}

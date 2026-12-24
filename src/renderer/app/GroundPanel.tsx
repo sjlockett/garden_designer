@@ -1,10 +1,11 @@
-import { edgeLengths } from '../plot/geometry'
+import { edgeLengths, polygonArea } from '../plot/geometry'
 import { useEdges, useTerrain } from '../scene/useDesign'
 import { usePlotStore } from '../state/plotStore'
 import type { FlightInfo } from '../terrain/edges'
 import type { GroundType, Terrace } from '../terrain/types'
-import { formatLength } from '../units/units'
+import { formatArea, formatLength } from '../units/units'
 import { LengthInput } from './LengthInput'
+import { Stat } from './Stat'
 import { DrawingHelp, GROUND_TYPES } from './PlotPanel'
 
 const HEIGHT_ERROR = 'That height was not accepted'
@@ -66,6 +67,8 @@ function TerraceEditor({ terrace, flights, wallEdges }: { terrace: Terrace; flig
           ))}
         </select>
       </label>
+
+      <Stat label="Area" value={formatArea(polygonArea(terrace.outline))} testId="terrace-size" />
 
       <h3>Edges</h3>
       <ol className="edges">

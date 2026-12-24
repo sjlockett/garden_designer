@@ -1,8 +1,12 @@
-import { edgeLengths } from '../plot/geometry'
+import { edgeLengths, polygonArea } from '../plot/geometry'
 import { EDGINGS } from '../ponds/ponds'
+import { pondShape, pondVolume } from '../ponds/shape'
 import type { Pond, PondEdging } from '../ponds/types'
 import { usePlotStore } from '../state/plotStore'
+import { useEdges, useTerrain } from '../scene/useDesign'
+import { formatArea, formatLitres } from '../units/units'
 import { LengthInput } from './LengthInput'
+import { Stat } from './Stat'
 
 /** Ponds are drawn as outlines; the plants beside this button in the Water group are placed. */
 export function PondButton() {
@@ -25,12 +29,15 @@ export function PondButton() {
 export function PondFields({ pond }: { pond: Pond }) {
   const { renamePond, endGroup, updatePond, setPondEdgeLength, duplicatePond, deletePond } = usePlotStore.getState()
   const { id } = pond
+  const shape = pondShape(useTerrain(), useEdges(), pond)
   return (
     <section className="panel-section" data-testid="pond-editor">
       <label className="field">
         Name
         <input key={`${id}-name`} value={pond.name} data-testid="pond-name" onChange={(e) => renamePond(id, e.target.value)} onBlur={endGroup} />
       </label>
+      <Stat label="Area" value={formatArea(polygonArea(pond.outline))} testId="pond-size" />
+      {!shape.flagged && <Stat label="Water" value={formatLitres(pondVolume(shape))} testId="pond-volume" />}
       <label className="field">
         Depth
         <LengthInput

@@ -1,7 +1,9 @@
 import { FENCE_STYLES, LINE_LABELS, LINE_TYPES, segmentLengths } from '../lines/lines'
 import type { FenceStyle, Line, LineType } from '../lines/types'
 import { usePlotStore } from '../state/plotStore'
+import { formatLength } from '../units/units'
 import { LengthInput } from './LengthInput'
+import { Stat } from './Stat'
 
 const HEIGHT_HELP: Record<LineType, string> = {
   fence: 'Fences can be 30 cm to 2.5 m high',
@@ -55,6 +57,7 @@ export function LineFields({ line }: { line: Line }) {
           onBlur={endGroup}
         />
       </label>
+      <Stat label="Total length" value={formatLength(segmentLengths(line).reduce((a, b) => a + b, 0))} testId="line-length" />
       {line.type === 'fence' && (
         <label className="field">
           Style

@@ -18,7 +18,7 @@ import {
 import { batchParts, itemParts, rangesToRewrite, type BatchKey, type ItemPart, type PartBatch, type PartMaterial, type PartShape } from './itemParts'
 import { GLASS_OPACITY, GLASS_RENDER_ORDER, MATERIAL_COLOURS, unitGeometry } from './itemLooks'
 import { growCapacity } from './objectInstances'
-import { useEdges, useTerrain } from './useDesign'
+import { useEdges, useGround } from './useDesign'
 
 const scratch = new Object3D()
 const colour = new Color()
@@ -129,27 +129,27 @@ export function ItemsMesh({ onObjectPointerDown, override = null }: {
   /** Draw this item at a drag or rotate preview instead (red while it is invalid). */
   override?: ObjectOverride | null
 }) {
-  const terrain = useTerrain()
+  const ground = useGround()
   const objects = usePlotStore((s) => s.objects)
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
   const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
   const edges = useEdges()
   // Recomputed only when the terrain or the objects change (shared with the plants and the store).
-  const flagged = useMemo(() => inTheWayFor({ ...terrain, objects }), [terrain, objects])
+  const flagged = useMemo(() => inTheWayFor({ ...ground, objects }), [ground, objects])
   const items = useMemo(() => objects.filter((o): o is Item => o.kind === 'item'), [objects])
   // The design's batches stay the same while dragging or turning; only the previewed item is laid out again.
   const batches = useMemo(
-    () => batchParts(items.map((item) => ({ id: item.id, parts: itemParts(item, itemLayout(terrain, edges, item)) }))),
-    [items, terrain, edges]
+    () => batchParts(items.map((item) => ({ id: item.id, parts: itemParts(item, itemLayout(ground, edges, item)) }))),
+    [items, ground, edges]
   )
   const moved = useMemo(() => {
     if (override === null) return null
     const item = items.find((i) => i.id === override.id)
     if (item === undefined) return null
     const shown = { ...item, position: override.position, rotation: override.rotation ?? item.rotation }
-    return { id: item.id, valid: override.valid, batches: batchParts([{ id: item.id, parts: itemParts(shown, itemLayout(terrain, edges, shown)) }]) }
-  }, [override, items, terrain, edges])
+    return { id: item.id, valid: override.valid, batches: batchParts([{ id: item.id, parts: itemParts(shown, itemLayout(ground, edges, shown)) }]) }
+  }, [override, items, ground, edges])
 
   return (
     <group>

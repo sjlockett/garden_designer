@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { deriveEdges } from '../terrain/edges'
+import { areaConflicts } from '../areas/rules'
+import { pointInPolygon } from '../plot/geometry'
 import { conflicts } from './placement'
 import { moveWalker } from '../walk/move'
 import { obstacleGrid, walkObstacles } from '../walk/obstacles'
@@ -52,6 +54,16 @@ describe('stressDesign', () => {
       expect(o.spread).toBeGreaterThanOrEqual(0.3)
       expect(o.spread).toBeLessThanOrEqual(2)
     }
+  })
+
+  it('has 40 areas of all five types with no conflicts, and plants in the beds', () => {
+    expect(design.areas).toHaveLength(40)
+    for (const type of ['raised-bed', 'border', 'path', 'gravel', 'decking']) expect(design.areas.filter((a) => a.type === type)).toHaveLength(8)
+    const edges = deriveEdges(design)
+    expect(design.areas.filter((a) => areaConflicts(design, edges, a, a.id).length > 0)).toEqual([])
+    const beds = design.areas.filter((a) => a.type === 'raised-bed')
+    const planted = design.objects.filter((o) => o.kind === 'plant' && beds.some((b) => pointInPolygon(o.position, b.outline) === 'inside'))
+    expect(planted.length).toBeGreaterThan(5)
   })
 
   it('is deterministic', () => {

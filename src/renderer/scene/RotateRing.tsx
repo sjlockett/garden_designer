@@ -9,7 +9,7 @@ import type { Item } from '../objects/types'
 import { designOf, usePlotStore } from '../state/plotStore'
 import { DRAG_THRESHOLD_PX, ringHeight, ringRadius, ringRotation } from './objectDrag'
 import { rayFromPointer, startPointerSession, type Controls, type ObjectOverride } from './objectInteraction'
-import { useEdges, useTerrain } from './useDesign'
+import { useEdges, useGround } from './useDesign'
 
 const RING_COLOUR = '#f28c28'
 const RING_ACTIVE = '#d9480f'
@@ -44,7 +44,7 @@ function Ring({ item, override, onPreview }: {
   override: ObjectOverride | null
   onPreview: (o: ObjectOverride | null) => void
 }) {
-  const terrain = useTerrain()
+  const ground = useGround()
   const edges = useEdges()
   const gl = useThree((s) => s.gl)
   const get = useThree((s) => s.get)
@@ -60,8 +60,8 @@ function Ring({ item, override, onPreview }: {
   const radius = ringRadius(item)
   // At the preview position during a drag, so the ring follows the item across terrace levels.
   const y = useMemo(
-    () => ringHeight(terrain, edges, item, override === null ? null : { position: centre, rotation }),
-    [terrain, edges, item, override === null, centre.x, centre.z, rotation]
+    () => ringHeight(ground, edges, item, override === null ? null : { position: centre, rotation }),
+    [ground, edges, item, override === null, centre.x, centre.z, rotation]
   )
   const along = itemAlong({ ...item, rotation })
 

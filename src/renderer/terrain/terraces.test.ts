@@ -21,6 +21,7 @@ function design(terraces: Terrace[] = []): Design {
     existing: { atHouse: -0.15, fall: 0 },
     terraces,
     house: { edgeIndex: 0, offset: 0, width: 10, depth: 8, height: 5.5, openings: [] },
+    areas: [],
     objects: []
   }
 }

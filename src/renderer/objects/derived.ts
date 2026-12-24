@@ -1,5 +1,7 @@
 import { deriveEdges, type DerivedEdges } from '../terrain/edges'
-import type { Design, Terrain } from '../terrain/types'
+import { areasInTheWay } from '../areas/rules'
+import type { Area } from '../areas/types'
+import type { Design, Ground, Terrain } from '../terrain/types'
 import type { GardenObject } from './types'
 import { objectsInTheWay } from './placement'
 
@@ -37,4 +39,15 @@ export function inTheWayFor(design: Design): Set<string> {
     }
   }
   return lastInTheWay.ids
+}
+
+let lastAreasInTheWay: { key: EdgesKey; areas: Area[]; ids: Set<string> } | null = null
+
+/** Ids of the areas crossing a terrace edge or lying on steps, reused until the terrain or the areas change. */
+export function areasInTheWayFor(ground: Ground): Set<string> {
+  if (lastAreasInTheWay === null || !sameEdgesKey(lastAreasInTheWay.key, ground) || lastAreasInTheWay.areas !== ground.areas) {
+    const { boundary, existing, terraces, house, areas } = ground
+    lastAreasInTheWay = { key: { boundary, existing, terraces, house }, areas, ids: new Set(areasInTheWay(ground, edgesFor(ground))) }
+  }
+  return lastAreasInTheWay.ids
 }

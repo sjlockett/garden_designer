@@ -196,8 +196,8 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - End-to-end tests: `e2e/objects.spec.ts`; performance check: `e2e/perf.spec.ts`.
   - Design: `docs/superpowers/specs/2026-12-10-placement-design.md`. Plan: `docs/superpowers/plans/2026-12-10-m4-placement.md`.
   - **Must handle in later milestones:**
-    - M5: done for single items in part (a) (each item type has its own footprints in `objects/items.ts`). Still to do in parts (b) and (c): beds, paths, fences, walls and hedging need their outlines in the placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`). Plants may need rotation once their shapes stop being round.
-    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`) past the loaded ids. Use it for file load. Undo history isn't saved.
+    - M5: done for single items in part (a) (each item type has its own footprints in `objects/items.ts`). Beds, paths, gravel and decking: done in part (b) (`areas/`). Still to do in part (c): fences, walls and hedging need their outlines in the placement rules and walk collisions (`objects/placement.ts`, `walk/obstacles.ts`). Plants may need rotation once their shapes stop being round.
+    - M8: `loadDesign` already seeds the id counters (`t`, `f`, `w`, `p`, `i`, `a`) past the loaded ids. Use it for file load. Undo history isn't saved.
   - Deferred polish from review:
     - A flagged object may be moved from one wall onto another (the "no worse" rule compares kinds of conflict, not which wall or bench).
     - The test hooks (`window.__gardenTest`, including the stress-garden loader) are present in every build.
@@ -224,6 +224,15 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
     - Pergola beams and roof eaves overhang their footprint a little, so they can poke into the house wall.
     - Glass isn't depth-sorted, so overlapping glass (greenhouses) may draw in the wrong order now and then.
     - The perennial is a full ellipsoid rather than a dome with a flat bottom.
+- **Milestone 5 part (b) done (2026-12-24):**
+  - The Objects tab gains Beds (raised bed, border) and Landscaping (path, gravel, decking). Click a button, then click the corners on the ground, as for a terrace. The finished area is selected.
+  - Reshape an area by dragging a corner or typing an edge length. Select it and drag it to move it; a bed takes its plants along. Duplicate, Delete, Ctrl+D and the Delete key work, and every change can be undone. Only a selected area can be dragged, so you can still turn the view from a large path or deck.
+  - Raised beds are level (0.15–1 m high, in timber, brick or sleepers) and decking is level, 0.1 m above its highest ground. Both have sides down to the ground. Plants and furniture stand on the soil or boards.
+  - Rules: an area sits on one terrace or on the open slope, and keeps off steps. Beds overlap nothing; paths, gravel and decking may overlap each other. Furniture and structures can't stand in a raised bed. If a terrace change puts an area across an edge or under steps, it gets the warning tint and a message.
+  - Walk mode: raised beds block you. You step up onto decking, and its edge blocks where the drop is over 0.25 m.
+  - Speed: the test garden gains 40 areas. The frame rate still needs checking on the development PC (`npm run test:perf`); it couldn't be measured where this part was built, which has no graphics card.
+  - End-to-end tests: `e2e/areas.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-drawn-areas-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m5b-drawn-areas.md`.
+  - Known limits: decking has no steps or height setting, and areas can't be reordered after drawing (the later path or gravel shows on top).
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

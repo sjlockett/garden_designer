@@ -16,6 +16,8 @@ export type AreaBase = {
   highest: number
   /** The ground under the area: its own level, or `highest` everywhere while it is flagged. */
   groundAt(p: Point): number
+  /** Where the sides of a raised area end: the ground, or the lowest ground under a flagged area. */
+  footAt(p: Point): number
 }
 
 /**
@@ -29,10 +31,12 @@ export function areaBase(terrain: Terrain, edges: DerivedEdges, outline: Point[]
   const under = own === undefined ? terrain.terraces.filter((t) => polygonsOverlap(outline, t.outline)) : []
   if (steps.length === 0 && under.length === 0) {
     const groundAt = own === undefined ? (p: Point) => existingHeightAt(terrain, p) : () => own.height
-    return { flagged: false, highest: Math.max(...outline.map(groundAt)), groundAt }
+    return { flagged: false, highest: Math.max(...outline.map(groundAt)), groundAt, footAt: groundAt }
   }
-  const highest = Math.max(...outline.map((p) => heightAt(terrain, p)), ...under.map((t) => t.height), ...steps.map((f) => f.top))
-  return { flagged: true, highest, groundAt: () => highest }
+  const heights = [...outline.map((p) => heightAt(terrain, p)), ...under.map((t) => t.height)]
+  const highest = Math.max(...heights, ...steps.map((f) => f.top))
+  const lowest = Math.min(...heights)
+  return { flagged: true, highest, groundAt: () => highest, footAt: () => lowest }
 }
 
 /** Each drawn tread and riser with the height of its top, in flightFootprints order. */
@@ -48,6 +52,12 @@ export function areaTop(base: AreaBase, area: Area): number | null {
   if (area.type === 'raised-bed') return base.highest + area.height - SOIL_DEPTH
   if (area.type === 'decking') return base.highest + DECK_RISE
   return null
+}
+
+/** The height of an area's visible outline at p: a bed's rim, a deck's boards, or the ground. */
+export function areaEdgeHeight(base: AreaBase, area: Area, p: Point): number {
+  if (area.type === 'raised-bed') return base.highest + area.height
+  return areaTop(base, area) ?? base.groundAt(p)
 }
 
 /** A raised bed's soil or a deck, as something to stand on. */

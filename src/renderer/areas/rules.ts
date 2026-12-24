@@ -1,6 +1,6 @@
-import { isSimplePolygon, pointInPolygon, polygonsOverlap, polygonWithin, type Point } from '../plot/geometry'
+import { bounds, isSimplePolygon, pointInPolygon, polygonsOverlap, polygonWithin, type Point } from '../plot/geometry'
 import { solidFootprints } from '../objects/items'
-import { conflicts, noWorse, type Conflict } from '../objects/placement'
+import { conflicts, footprintsOf, noWorse, type Conflict } from '../objects/placement'
 import type { GardenObject, Item } from '../objects/types'
 import { flightFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design, Ground, Terrain } from '../terrain/types'
@@ -26,7 +26,15 @@ function overlappedArea(areas: Area[], a: Area, ignoreId: string | undefined): A
 
 function itemUnder(objects: GardenObject[], a: Area): Item | undefined {
   if (a.type !== 'raised-bed') return undefined
-  return objects.find((o): o is Item => o.kind === 'item' && solidFootprints(o).some((f) => polygonsOverlap(f, a.outline)))
+  const box = bounds(a.outline)
+  return objects.find((o): o is Item => {
+    if (o.kind !== 'item') return false
+    // Skip items whose whole reach is clear of the area's box, without building their outlines.
+    const r = Math.hypot(o.width, o.depth) / 2
+    const { x, z } = o.position
+    if (x + r < box.minX || x - r > box.maxX || z + r < box.minZ || z - r > box.maxZ) return false
+    return solidFootprints(o).some((f) => polygonsOverlap(f, a.outline))
+  })
 }
 
 /** What stops area `a` lying where it is; empty means it can. `ignoreId` skips the area being changed. */
@@ -94,10 +102,11 @@ export function moveAreaBy(design: Design, edges: DerivedEdges, a: Area, delta: 
     riders.has(o.id) ? { ...o, position: { x: o.position.x + delta.x, z: o.position.z + delta.z } } : o
   )
   const after: Design = { ...design, areas, objects }
+  const footprints = footprintsOf(design, edges)
   for (let i = 0; i < objects.length; i++) {
     if (!riders.has(objects[i].id)) continue
-    const was = conflicts(design, edges, design.objects[i], objects[i].id)
-    const now = conflicts(after, edges, objects[i], objects[i].id)
+    const was = conflicts(design, edges, design.objects[i], objects[i].id, footprints)
+    const now = conflicts(after, edges, objects[i], objects[i].id, footprints)
     if (!noWorse(was, now)) return { ok: false, plant: objects[i], conflict: now.find((c) => !was.includes(c))! }
   }
   return { ok: true, areas, objects }

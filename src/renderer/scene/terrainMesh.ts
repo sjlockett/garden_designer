@@ -6,8 +6,8 @@ import type { Terrain } from '../terrain/types'
 
 const toVector2 = (p: Point): Vector2 => new Vector2(p.x, -p.z)
 
-/** Triangulate contour minus holes (plan coordinates), with height from y(p), facing up. */
-function flatGeometry(
+/** Triangulate contour minus holes (plan coordinates), with height from y(p), facing up. Texture coordinates are plan metres. */
+export function flatGeometry(
   contourPts: Point[],
   holePts: Point[][],
   y: (p: Point) => number
@@ -34,6 +34,7 @@ function flatGeometry(
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(positions.flatMap((v, i) => (i % 3 === 1 ? [] : [v])), 2))
   geometry.computeVertexNormals()
   return geometry
 }

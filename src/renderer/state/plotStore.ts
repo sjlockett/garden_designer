@@ -450,7 +450,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     startDrawing: () =>
       set({ ...idle, mode: 'draw-plot', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedObjectId: null }),
-    cancelDrawing: () => set({ ...idle }),
+    cancelDrawing: () => set({ ...idle, ...(get().mode === 'draw-area' ? { notice: null } : {}) }),
 
     drawClick(p) {
       const { mode, draft, snapStep } = get()

@@ -1,3 +1,5 @@
+import { newArea } from '../areas/areas'
+import type { Area, AreaType } from '../areas/types'
 import { rectangle } from '../plot/geometry'
 import { defaultHouse } from '../house/house'
 import type { Design } from '../terrain/types'
@@ -39,8 +41,24 @@ function rng(seed: number): () => number {
   }
 }
 
+const AREA_TYPES: AreaType[] = ['raised-bed', 'border', 'path', 'gravel', 'decking']
+
+/** 40 areas of all five types, 1.2 m square, in two rows between the house and the items, either side of the walk start. */
+function stressAreas(): Area[] {
+  const areas: Area[] = []
+  for (const z of [-14.2, -12.6]) {
+    for (let i = 0; i < 20; i++) {
+      const x = i < 10 ? -19 + 1.5 * i : 4.3 + 1.5 * (i - 10)
+      const n = areas.length + 1
+      const outline = [{ x, z }, { x: x + 1.2, z }, { x: x + 1.2, z: z + 1.2 }, { x, z: z + 1.2 }]
+      areas.push(newArea(AREA_TYPES[(n - 1) % AREA_TYPES.length], `a${n}`, n, outline))
+    }
+  }
+  return areas
+}
+
 /**
- * A 40 x 30 m plot with the default house, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
+ * A 40 x 30 m plot with the default house, 40 drawn areas, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
  * performance check. Every object is valid (no conflicts), and the area around the walk start stays clear.
  */
 export function stressDesign(): Design {
@@ -101,7 +119,7 @@ export function stressDesign(): Design {
     existing: { atHouse: -0.15, fall: 0 },
     terraces: [],
     house: defaultHouse(boundary),
-    areas: [],
+    areas: stressAreas(),
     objects
   }
 }

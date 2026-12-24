@@ -16,13 +16,14 @@ const DRAG_THRESHOLD = 4
 const LIFT = 0.03
 const PLOT_COLOUR = '#e8590c'
 const TERRACE_COLOUR = '#1971c2'
+const AREA_COLOUR = '#7048e8'
 
-/** Click on the ground to place outline points while in draw-plot or draw-terrace mode. */
+/** Click on the ground to place outline points while drawing the plot, a terrace or an area. */
 export function DrawOutlineTool() {
   const mode = usePlotStore((s) => s.mode)
   const design = useTerrain()
   const scene = useThree((s) => s.scene)
-  const colour = mode === 'draw-terrace' ? TERRACE_COLOUR : PLOT_COLOUR
+  const colour = mode === 'draw-terrace' ? TERRACE_COLOUR : mode === 'draw-area' ? AREA_COLOUR : PLOT_COLOUR
   const draft = usePlotStore((s) => s.draft)
   const snapStep = usePlotStore((s) => s.snapStep)
   const drawClick = usePlotStore((s) => s.drawClick)

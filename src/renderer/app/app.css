@@ -132,6 +132,11 @@ input.invalid {
   margin-bottom: 8px;
 }
 
+/* Groups of buttons can be wider than the panel. */
+.row[role='group'] {
+  flex-wrap: wrap;
+}
+
 .row label {
   display: flex;
   flex-direction: column;
@@ -222,6 +227,7 @@ input.invalid {
 
 .tabs button {
   flex: 1;
+  padding-inline: 6px;
 }
 
 .notice {

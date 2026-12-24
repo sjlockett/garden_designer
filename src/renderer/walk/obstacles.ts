@@ -1,13 +1,21 @@
 import { solidFootprints } from '../objects/items'
 import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
-import { distanceToSegment, type Point } from '../plot/geometry'
+import { platformsFor } from '../areas/heights'
+import { distanceToSegment, edgeFrame, type Point } from '../plot/geometry'
 import { wallRunFootprints, type DerivedEdges } from '../terrain/edges'
 import type { Design } from '../terrain/types'
+import { walkGroundAt } from './ground'
 
 /** A line the walker's body circle may not overlap. */
 export type Segment = { a: Point; b: Point }
 
 const PLANT_SIDES = 12
+
+/** The tallest step on or off a deck, in metres. */
+export const MAX_DECK_STEP = 0.25
+/** Deck edges are checked in pieces about this long, each against the ground this far outside it. */
+const DECK_PIECE = 0.25
+const DECK_BESIDE = 0.05
 
 /** The walker's body radius, in metres. */
 export const WALK_RADIUS = 0.25
@@ -15,7 +23,7 @@ export const WALK_RADIUS = 0.25
 /**
  * Everything that stops the walker: each plot boundary edge, and the outline of each retaining
  * wall's footprint (front face on the wall line, back face 0.2 m towards the higher side, and the
- * two end caps), the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
+ * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
  */
 export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   const { boundary } = design
@@ -33,6 +41,11 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
     const first = quads[0]
     const last = quads[quads.length - 1]
     segments.push({ a: first[0], b: first[3] }, { a: last[1], b: last[2] })
+  }
+
+  for (const { area, poly, top } of platformsFor(design, edges)) {
+    if (area.type === 'decking') segments.push(...deckDrops(design, edges, poly, top))
+    else for (let i = 0; i < poly.length; i++) segments.push({ a: poly[i], b: poly[(i + 1) % poly.length] })
   }
 
   for (const o of design.objects) {
@@ -53,6 +66,29 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
     }
   }
   return segments
+}
+
+/** The parts of a deck's edges whose drop to the finished ground beside them is too tall to step. */
+function deckDrops(design: Design, edges: DerivedEdges, poly: Point[], top: number): Segment[] {
+  const out: Segment[] = []
+  for (let i = 0; i < poly.length; i++) {
+    const { start, dir, length, inward } = edgeFrame(poly, i)
+    const pieces = Math.max(1, Math.ceil(length / DECK_PIECE))
+    const at = (k: number): Point => ({ x: start.x + (dir.x * length * k) / pieces, z: start.z + (dir.z * length * k) / pieces })
+    /** Start of the run of too-tall pieces being gathered, or -1. */
+    let from = -1
+    for (let k = 0; k <= pieces; k++) {
+      const m = at(k + 0.5)
+      const beside = { x: m.x - inward.x * DECK_BESIDE, z: m.z - inward.z * DECK_BESIDE }
+      const tall = k < pieces && top - walkGroundAt(design, edges, beside) > MAX_DECK_STEP
+      if (tall && from < 0) from = k
+      if (!tall && from >= 0) {
+        out.push({ a: at(from), b: at(k) })
+        from = -1
+      }
+    }
+  }
+  return out
 }
 
 /** Obstacle segments bucketed into square cells so a query only looks at its neighbourhood. */

@@ -101,6 +101,7 @@ export function stressDesign(): Design {
     existing: { atHouse: -0.15, fall: 0 },
     terraces: [],
     house: defaultHouse(boundary),
+    areas: [],
     objects
   }
 }

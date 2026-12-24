@@ -17,7 +17,7 @@ describe('edgesFor', () => {
   it('reuses the edges while the terrain fields are the same objects, whatever the objects do', () => {
     const d = design()
     const first = edgesFor(d)
-    const withoutObjects: Design = { ...d, objects: [] }
+    const withoutObjects: Design = { ...d, areas: [], objects: [] }
     expect(edgesFor(withoutObjects)).toBe(first)
     expect(edgesFor({ ...d, groundType: 'gravel' })).toBe(first)
   })

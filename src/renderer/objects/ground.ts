@@ -1,12 +1,12 @@
 import type { Point } from '../plot/geometry'
 import type { DerivedEdges } from '../terrain/edges'
-import type { Terrain } from '../terrain/types'
+import type { Ground } from '../terrain/types'
 import { walkGroundAt } from '../walk/ground'
 import { supportPoints } from './items'
 import type { Item, Plant } from './types'
 
-/** The finished ground under a plant: terrain, raised to any step tread or riser there. */
-export function plantBaseHeight(design: Terrain, edges: DerivedEdges, p: Plant): number {
+/** The finished ground under a plant: terrain, raised to any step, bed soil or deck there. */
+export function plantBaseHeight(design: Ground, edges: DerivedEdges, p: Plant): number {
   return walkGroundAt(design, edges, p.position)
 }
 
@@ -15,10 +15,10 @@ export function plantBaseHeight(design: Terrain, edges: DerivedEdges, p: Plant):
  * are measured from it (a bench's seat is BENCH_SEAT above it), and each support reaches down to its own ground.
  */
 export function itemLayout(
-  terrain: Terrain,
+  ground: Ground,
   edges: DerivedEdges,
   item: Item
 ): { baseY: number; supports: { p: Point; groundY: number }[] } {
-  const supports = supportPoints(item).map((p) => ({ p, groundY: walkGroundAt(terrain, edges, p) }))
+  const supports = supportPoints(item).map((p) => ({ p, groundY: walkGroundAt(ground, edges, p) }))
   return { baseY: Math.max(...supports.map((s) => s.groundY)), supports }
 }

@@ -1,9 +1,12 @@
 import { create } from 'zustand'
 import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawError, type DrawState } from '../plot/draw'
-import { EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
+import { bounds, EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
 import type { CatalogueId, GardenObject, Item, Plant } from '../objects/types'
+import { AREA_LABELS, BED_HEIGHT_LIMITS, movedOutline, newArea } from '../areas/areas'
+import { areaConflictMessage, areaConflicts, areasOutside, moveAreaBy } from '../areas/rules'
+import type { Area, AreaType, RaisedBed } from '../areas/types'
 import { catalogueIdOf, isPlantForm, labelOf, newObjectFor } from '../objects/catalogue'
 import { PLANT_LIMITS } from '../objects/plant'
 import { ITEM_SPECS } from '../objects/items'
@@ -12,17 +15,20 @@ import {
   conflicts,
   duplicateSpot,
   footprintsOf,
+  nearestFree,
   noWorse,
   objectsOutside,
   overlappedItemType,
   type Conflict
 } from '../objects/placement'
-import { edgesFor, inTheWayFor } from '../objects/derived'
+import { areasInTheWayFor, edgesFor, inTheWayFor } from '../objects/derived'
 import { emptyHistory, record, redo as redoStep, undo as undoStep, type History } from './history'
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
 export type { GroundType }
-export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'place'
+export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'draw-area' | 'place'
+/** True while an outline (the plot, a terrace or an area) is being drawn. */
+export const isDrawing = (mode: Mode): boolean => mode === 'draw-plot' || mode === 'draw-terrace' || mode === 'draw-area'
 export type View = 'orbit' | 'top' | 'walk'
 /** Where the orbit camera was, saved on entering walk mode so leaving restores it. */
 export type OrbitPose = { position: [number, number, number]; target: [number, number, number] }
@@ -46,14 +52,19 @@ export type PlotData = {
   existing: ExistingGround
   terraces: Terrace[]
   house: House
+  areas: Area[]
   objects: GardenObject[]
+  /** At most one of the three selections is set. */
   selectedTerraceId: string | null
+  selectedAreaId: string | null
   selectedObjectId: string | null
+  /** The kind of area being drawn in draw-area mode. */
+  drawAreaType: AreaType | null
   /** What a click adds in place mode. */
   placeId: CatalogueId | null
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
-  /** A new boundary waiting for confirmation because it would remove terraces or objects (by name). */
+  /** A new boundary waiting for confirmation because it would remove terraces, areas or objects (by name). */
   pendingBoundary: { boundary: Point[]; removes: string[] } | null
   /** Undo and redo snapshots of the design. */
   history: History
@@ -96,6 +107,25 @@ export type PlotActions = {
   setTerraceOutline(id: string, outline: Point[]): TerraceError | null
   setTerraceEdgeLength(id: string, index: number, length: number): boolean
   deleteTerrace(id: string): void
+
+  /** Start drawing an area of `type`. Refused while walking; replaces any other drawing or placing. */
+  startArea(type: AreaType): void
+  selectArea(id: string | null): void
+  /**
+   * The area edits below are accepted when the area gains no new conflict (one already in the way may stay so);
+   * otherwise false, with a notice.
+   */
+  setAreaOutline(id: string, outline: Point[]): boolean
+  setAreaEdgeLength(id: string, index: number, length: number): boolean
+  /** Move an area by `delta` (not snapped); a bed takes the plants inside it along, in the same undo step. */
+  moveArea(id: string, delta: Point): boolean
+  /** Raised beds only; the height must be within BED_HEIGHT_LIMITS. */
+  updateArea(id: string, patch: Partial<Pick<RaisedBed, 'height' | 'material'>>): boolean
+  /** Rename an area; consecutive renames of the same area make one undo step. */
+  renameArea(id: string, name: string): void
+  /** Copy the area, without its plants, to the nearest free spot and select the copy; false with a notice if there is none. */
+  duplicateArea(id: string): boolean
+  deleteArea(id: string): void
 
   addFlight(terraceId: string, edgeIndex: number): void
   updateFlight(terraceId: string, flightId: string, patch: Partial<Pick<StepFlight, 'offset' | 'width'>>): void
@@ -149,6 +179,8 @@ export type PlotActions = {
 
 export type PlotStore = PlotData & PlotActions
 
+const NO_SELECTION = { selectedTerraceId: null, selectedAreaId: null, selectedObjectId: null } as const
+
 export function initialPlotState(): PlotData {
   const boundary = rectangle(10, 8)
   return {
@@ -164,9 +196,10 @@ export function initialPlotState(): PlotData {
     existing: { atHouse: -0.15, fall: 0 },
     terraces: [],
     house: defaultHouse(boundary),
+    areas: [],
     objects: [],
-    selectedTerraceId: null,
-    selectedObjectId: null,
+    ...NO_SELECTION,
+    drawAreaType: null,
     placeId: null,
     notice: null,
     pendingBoundary: null,
@@ -176,12 +209,12 @@ export function initialPlotState(): PlotData {
 }
 
 export function designOf(s: PlotData): Design {
-  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, objects: s.objects }
+  return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: s.areas, objects: s.objects }
 }
 
-const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'objects'] as const satisfies readonly (keyof Design)[]
+const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'objects'] as const satisfies readonly (keyof Design)[]
 
-const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'objects')
+const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'areas' && k !== 'objects')
 
 /** Whether applying `patch` would change any of `keys`' values (not just their identity); by default every design field. */
 function changesDesign(s: PlotData, patch: Partial<PlotData>, keys: readonly (keyof Design)[] = DESIGN_KEYS): boolean {
@@ -195,28 +228,30 @@ function endedGroup(h: History): History {
 
 /** Undo and redo wait while a drawing, a boundary confirmation, a drag or a walk is in progress (placing is fine). */
 function historyBlocked(s: PlotData): boolean {
-  const drawing = s.mode === 'draw-plot' || s.mode === 'draw-terrace'
-  return drawing || s.pendingBoundary !== null || s.dragging || s.view === 'walk'
+  return isDrawing(s.mode) || s.pendingBoundary !== null || s.dragging || s.view === 'walk'
 }
 
 /**
- * The "Now in the way…" notice for objects that `after` newly puts on a wall or flight, or null. Both sets come from
+ * The "Now in the way…" notice for areas and objects that `after` newly puts on a wall or flight, or null. Both sets come from
  * the shared cache: `before` is the current design, already computed by the scene or the previous edit.
  */
 function inTheWayNotice(before: Design, after: Design): string | null {
-  if (after.objects.length === 0) return null
-  const was = inTheWayFor(before)
-  const now = new Set([...inTheWayFor(after)].filter((id) => !was.has(id)))
-  if (now.size === 0) return null
-  const names = after.objects.filter((o) => now.has(o.id)).map((o) => o.name)
+  const newly = (list: { id: string; name: string }[], idsOf: (d: Design) => Set<string>): string[] => {
+    if (list.length === 0) return []
+    const was = idsOf(before)
+    const now = idsOf(after)
+    return list.filter((x) => now.has(x.id) && !was.has(x.id)).map((x) => x.name)
+  }
+  const names = [...newly(after.areas, areasInTheWayFor), ...newly(after.objects, inTheWayFor)]
+  if (names.length === 0) return null
   return `Now in the way of a wall or steps: ${names.join(', ')}.`
 }
 
 const inLimits = (v: number, [lo, hi]: readonly number[]): boolean => Number.isFinite(v) && v >= lo && v <= hi
 
-/** The lowest `<prefix> n` not already used by an object. */
-function freeNumber(objects: GardenObject[], prefix: string): number {
-  const taken = new Set(objects.map((o) => o.name))
+/** The lowest `<prefix> n` not already used as a name in `named`. */
+function freeNumber(named: { name: string }[], prefix: string): number {
+  const taken = new Set(named.map((o) => o.name))
   let n = 1
   while (taken.has(`${prefix} ${n}`)) n++
   return n
@@ -227,6 +262,7 @@ let flightCounter = 0
 let windowCounter = 2
 let plantCounter = 0
 let itemCounter = 0
+let areaCounter = 0
 
 /** The highest number in ids of the form `<prefix><n>`, or 0. */
 function highestId(ids: string[], prefix: string): number {
@@ -240,12 +276,12 @@ function highestId(ids: string[], prefix: string): number {
 }
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  const idle = { mode: 'select', draft: null, drawError: null, placeId: null } as const
+  const idle = { mode: 'select', draft: null, drawError: null, placeId: null, drawAreaType: null } as const
 
   /**
    * A successful design edit: record an undo step if the design changes, apply it and clear any
    * earlier refusal notice. Consecutive edits sharing a `group` key make a single step.
-   * An edit to anything but the objects that newly puts objects on a wall or flight names them in the notice instead.
+   * An edit to the terrain that newly puts areas or objects on a wall or flight names them in the notice instead.
    * Do not call this per frame (e.g. during a drag): the no-op check JSON-compares every changed
    * design field. Drags should commit once on release.
    */
@@ -261,16 +297,16 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const restore = (step: ReturnType<typeof undoStep>): boolean => {
     if (!step) return false
     const { design, history } = step
-    const { selectedTerraceId, selectedObjectId } = get()
+    const { selectedTerraceId, selectedAreaId, selectedObjectId } = get()
+    const kept = (id: string | null, list: { id: string }[]) => (id !== null && list.some((x) => x.id === id) ? id : null)
     set({
       ...design,
       history,
       ...idle,
       notice: null,
-      selectedTerraceId:
-        selectedTerraceId !== null && design.terraces.some((t) => t.id === selectedTerraceId) ? selectedTerraceId : null,
-      selectedObjectId:
-        selectedObjectId !== null && design.objects.some((o) => o.id === selectedObjectId) ? selectedObjectId : null
+      selectedTerraceId: kept(selectedTerraceId, design.terraces),
+      selectedAreaId: kept(selectedAreaId, design.areas),
+      selectedObjectId: kept(selectedObjectId, design.objects)
     })
     return true
   }
@@ -278,13 +314,14 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const applyBoundary = (boundary: Point[]) =>
     edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, ...idle })
 
-  /** Names of the terraces, then the objects, that `boundary` would leave outside. */
-  const strandedNames = (boundary: Point[]): string[] => {
-    const { terraces, objects } = get()
-    return [...terracesOutside(boundary, terraces), ...objectsOutside(boundary, objects)].map((x) => x.name)
+  /** The terraces, areas and objects that `boundary` would leave outside. */
+  const stranded = (boundary: Point[]): { id: string; name: string }[] => {
+    const { terraces, areas, objects } = get()
+    return [...terracesOutside(boundary, terraces), ...areasOutside(boundary, areas), ...objectsOutside(boundary, objects)]
   }
+  const strandedNames = (boundary: Point[]): string[] => stranded(boundary).map((x) => x.name)
 
-  /** Apply the boundary now, or park it for confirmation if it would strand terraces or objects. */
+  /** Apply the boundary now, or park it for confirmation if it would strand anything. */
   const proposeBoundary = (next: Point[]) => {
     const removes = strandedNames(next)
     if (removes.length === 0) applyBoundary(next)
@@ -333,7 +370,50 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return false
     }
     const terrace = newTerrace(design, outline, `t${++terraceCounter}`)
-    edit({ terraces: [...get().terraces, terrace], selectedTerraceId: terrace.id, selectedObjectId: null, ...idle })
+    edit({ terraces: [...get().terraces, terrace], ...NO_SELECTION, selectedTerraceId: terrace.id, ...idle })
+    return true
+  }
+
+  /** A new area of `type`, with the next id and the lowest free name number. */
+  const makeArea = (type: AreaType, outline: Point[]): Area => {
+    const { areas } = get()
+    const ids = new Set(areas.map((a) => a.id))
+    let id: string
+    do id = `a${++areaCounter}`
+    while (ids.has(id))
+    return newArea(type, id, freeNumber(areas, AREA_LABELS[type]), outline)
+  }
+
+  /** Add the drawn outline as an area; refused (the drawing stays open, with a notice) if it can't lie there. */
+  const addArea = (outline: Point[]): boolean => {
+    const s = get()
+    if (s.drawAreaType === null) return false
+    const area = makeArea(s.drawAreaType, outline)
+    const design = designOf(s)
+    const found = areaConflicts(design, edgesFor(design), area)
+    if (found.length > 0) {
+      set({ notice: areaConflictMessage(design, area, found[0]) })
+      return false
+    }
+    edit({ areas: [...s.areas, area], ...NO_SELECTION, selectedAreaId: area.id, ...idle })
+    return true
+  }
+
+  /** Replace area `id` with `fn` of it, if the result gains no new conflict. */
+  const changeArea = (id: string, fn: (a: Area) => Area | null): boolean => {
+    const s = get()
+    const current = s.areas.find((a) => a.id === id)
+    const next = current && fn(current)
+    if (!current || !next) return false
+    const design = designOf(s)
+    const edges = edgesFor(design)
+    const before = areaConflicts(design, edges, current, id)
+    const gained = areaConflicts(design, edges, next, id).find((c) => !before.includes(c))
+    if (gained !== undefined) {
+      set({ notice: areaConflictMessage(design, next, gained, id) })
+      return false
+    }
+    edit({ areas: s.areas.map((a) => (a.id === id ? next : a)) })
     return true
   }
 
@@ -369,21 +449,22 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setSnapStep: (snapStep) => set({ snapStep }),
 
     startDrawing: () =>
-      set({ mode: 'draw-plot', draft: startDraw(), drawError: null, placeId: null, pendingBoundary: null, selectedObjectId: null }),
+      set({ ...idle, mode: 'draw-plot', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedObjectId: null }),
     cancelDrawing: () => set({ ...idle }),
 
     drawClick(p) {
       const { mode, draft, snapStep } = get()
-      if ((mode !== 'draw-plot' && mode !== 'draw-terrace') || !draft) return
+      if (!isDrawing(mode) || !draft) return
+      if (mode === 'draw-area') set({ notice: null })
       const { state, closed, error } = addPoint(draft, snapPoint(p, snapStep))
       if (!closed) set({ draft: state, drawError: error })
       else if (mode === 'draw-plot') proposeBoundary(closed)
-      else if (!addTerrace(closed)) set({ draft: state })
+      else if (!(mode === 'draw-area' ? addArea(closed) : addTerrace(closed))) set({ draft: state })
     },
 
     drawUndoPoint() {
-      const { draft } = get()
-      if (draft) set({ draft: removeLastPoint(draft), drawError: null })
+      const { draft, mode } = get()
+      if (draft) set({ draft: removeLastPoint(draft), drawError: null, ...(mode === 'draw-area' ? { notice: null } : {}) })
     },
 
     finishDrawing() {
@@ -395,6 +476,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         return false
       }
       if (mode === 'draw-terrace') return addTerrace(closed)
+      if (mode === 'draw-area') return addArea(closed)
       proposeBoundary(closed)
       return true
     },
@@ -424,17 +506,20 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     },
 
     confirmBoundary() {
-      const { pendingBoundary, terraces, objects, selectedTerraceId, selectedObjectId, house } = get()
+      const { pendingBoundary, terraces, areas, objects, selectedTerraceId, selectedAreaId, selectedObjectId, house } = get()
       if (!pendingBoundary) return
       const { boundary } = pendingBoundary
-      const removed = new Set([...terracesOutside(boundary, terraces), ...objectsOutside(boundary, objects)].map((x) => x.id))
+      const removed = new Set(stranded(boundary).map((x) => x.id))
+      const kept = (id: string | null) => (id !== null && removed.has(id) ? null : id)
       edit({
         boundary,
         house: houseForNewBoundary(boundary, house),
         terraces: terraces.filter((t) => !removed.has(t.id)),
+        areas: areas.filter((a) => !removed.has(a.id)),
         objects: objects.filter((o) => !removed.has(o.id)),
-        selectedTerraceId: selectedTerraceId !== null && removed.has(selectedTerraceId) ? null : selectedTerraceId,
-        selectedObjectId: selectedObjectId !== null && removed.has(selectedObjectId) ? null : selectedObjectId,
+        selectedTerraceId: kept(selectedTerraceId),
+        selectedAreaId: kept(selectedAreaId),
+        selectedObjectId: kept(selectedObjectId),
         pendingBoundary: null,
         ...idle
       })
@@ -447,8 +532,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setNotice: (notice) => set({ notice }),
 
     startTerrace: () =>
-      set({ mode: 'draw-terrace', draft: startDraw(), drawError: null, placeId: null, pendingBoundary: null, selectedObjectId: null }),
-    selectTerrace: (selectedTerraceId) => set({ selectedTerraceId, selectedObjectId: null, history: endedGroup(get().history) }),
+      set({ ...idle, mode: 'draw-terrace', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedObjectId: null }),
+    selectTerrace: (selectedTerraceId) => set({ ...NO_SELECTION, selectedTerraceId, history: endedGroup(get().history) }),
     updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
     setTerraceOutline(id, outline) {
@@ -474,6 +559,95 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         terraces: terraces.filter((t) => t.id !== id),
         selectedTerraceId: selectedTerraceId === id ? null : selectedTerraceId
       })
+    },
+
+    startArea(type) {
+      if (get().view === 'walk') return
+      set({
+        ...idle,
+        ...NO_SELECTION,
+        mode: 'draw-area',
+        drawAreaType: type,
+        draft: startDraw(),
+        pendingBoundary: null,
+        notice: null,
+        history: endedGroup(get().history)
+      })
+    },
+
+    selectArea: (id) =>
+      set({
+        ...NO_SELECTION,
+        selectedAreaId: id !== null && get().areas.some((a) => a.id === id) ? id : null,
+        history: endedGroup(get().history)
+      }),
+
+    setAreaOutline: (id, outline) =>
+      changeArea(id, (a) => (outline.length === a.outline.length ? { ...a, outline } : null)),
+
+    setAreaEdgeLength(id, index, length) {
+      return changeArea(id, (a) => {
+        const outline = setEdgeLength(a.outline, index, length)
+        return outline && { ...a, outline }
+      })
+    },
+
+    moveArea(id, delta) {
+      const s = get()
+      const area = s.areas.find((a) => a.id === id)
+      if (!area || !Number.isFinite(delta.x) || !Number.isFinite(delta.z)) return false
+      const design = designOf(s)
+      const result = moveAreaBy(design, edgesFor(design), area, delta)
+      if (result.ok) {
+        edit({ areas: result.areas, objects: result.objects })
+        return true
+      }
+      const notice =
+        'area' in result
+          ? areaConflictMessage(design, result.area, result.conflict, id)
+          : `${result.plant.name}: ${conflictNotice(design, result.plant, result.conflict, result.plant.id)}`
+      set({ notice })
+      return false
+    },
+
+    updateArea(id, patch) {
+      return changeArea(id, (a) => {
+        if (a.type !== 'raised-bed') return null
+        const next = { ...a, ...patch }
+        return inLimits(next.height, BED_HEIGHT_LIMITS) ? next : null
+      })
+    },
+
+    renameArea(id, name) {
+      const { areas } = get()
+      if (!areas.some((a) => a.id === id)) return
+      edit({ areas: areas.map((a) => (a.id === id ? { ...a, name } : a)) }, `rename-area:${id}`)
+    },
+
+    duplicateArea(id) {
+      const s = get()
+      const area = s.areas.find((a) => a.id === id)
+      if (!area) return false
+      const design = designOf(s)
+      const edges = edgesFor(design)
+      const box = bounds(area.outline)
+      // Far enough to clear a large area, which can't be put down until it is past the original.
+      const reach = Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ)
+      const delta = nearestFree(s.snapStep, (d) => areaConflicts(design, edges, { ...area, outline: movedOutline(area.outline, d) }).length === 0, reach)
+      if (delta === null) {
+        set({ notice: 'No free spot for the copy nearby.' })
+        return false
+      }
+      const outline = movedOutline(area.outline, delta)
+      const fresh = makeArea(area.type, outline)
+      const copy: Area = { ...area, id: fresh.id, name: fresh.name, outline }
+      edit({ areas: [...s.areas, copy], ...NO_SELECTION, selectedAreaId: copy.id })
+      return true
+    },
+
+    deleteArea(id) {
+      const { areas, selectedAreaId } = get()
+      edit({ areas: areas.filter((a) => a.id !== id), selectedAreaId: selectedAreaId === id ? null : selectedAreaId })
     },
 
     addFlight(terraceId, edgeIndex) {
@@ -557,14 +731,13 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     startPlacing(id) {
       const { mode, view, pendingBoundary } = get()
-      if (mode === 'draw-plot' || mode === 'draw-terrace' || view === 'walk' || pendingBoundary !== null) return
+      if (isDrawing(mode) || view === 'walk' || pendingBoundary !== null) return
       set({
         mode: 'place',
         placeId: id,
         draft: null,
         drawError: null,
-        selectedTerraceId: null,
-        selectedObjectId: null,
+        ...NO_SELECTION,
         history: endedGroup(get().history)
       })
     },
@@ -589,7 +762,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     dropObject(id, p) {
       const s = get()
-      if (s.mode === 'draw-plot' || s.mode === 'draw-terrace' || s.view === 'walk' || s.pendingBoundary !== null) return false
+      if (isDrawing(s.mode) || s.view === 'walk' || s.pendingBoundary !== null) return false
       const o = makeObject(id, snapPoint(p, s.snapStep))
       const design = designOf(s)
       const found = conflicts(design, edgesFor(design), o)
@@ -597,14 +770,14 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         set({ notice: conflictNotice(design, o, found[0]) })
         return false
       }
-      edit({ objects: [...s.objects, o], selectedObjectId: o.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
+      edit({ objects: [...s.objects, o], ...NO_SELECTION, selectedObjectId: o.id, ...(s.mode === 'place' ? idle : {}) })
       return true
     },
 
     selectObject: (id) =>
       set({
+        ...NO_SELECTION,
         selectedObjectId: id !== null && get().objects.some((o) => o.id === id) ? id : null,
-        selectedTerraceId: null,
         history: endedGroup(get().history)
       }),
 
@@ -657,7 +830,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       }
       const fresh = makeObject(catalogueIdOf(o), spot)
       const copy: GardenObject = { ...o, id: fresh.id, name: fresh.name, position: spot }
-      edit({ objects: [...s.objects, copy], selectedObjectId: copy.id, selectedTerraceId: null, ...(s.mode === 'place' ? idle : {}) })
+      edit({ objects: [...s.objects, copy], ...NO_SELECTION, selectedObjectId: copy.id, ...(s.mode === 'place' ? idle : {}) })
       return true
     },
 
@@ -681,16 +854,17 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       windowCounter = Math.max(windowCounter, highestId(d.house.openings.map((o) => o.id), 'w'))
       plantCounter = Math.max(plantCounter, highestId(d.objects.map((o) => o.id), 'p'))
       itemCounter = Math.max(itemCounter, highestId(d.objects.map((o) => o.id), 'i'))
+      areaCounter = Math.max(areaCounter, highestId(d.areas.map((a) => a.id), 'a'))
       set({
         boundary: d.boundary,
         groundType: d.groundType,
         existing: d.existing,
         terraces: d.terraces,
         house: d.house,
+        areas: d.areas,
         objects: d.objects,
         history: emptyHistory(),
-        selectedTerraceId: null,
-        selectedObjectId: null,
+        ...NO_SELECTION,
         notice: null,
         pendingBoundary: null,
         ...idle

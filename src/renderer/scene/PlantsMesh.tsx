@@ -17,7 +17,7 @@ import {
   type ObjectPointerDown
 } from './objectInteraction'
 import { growCapacity, instancesToRewrite, lightnessVariation, plantInstanceTransform, type Vec3 } from './objectInstances'
-import { useEdges, useTerrain } from './useDesign'
+import { useEdges, useGround } from './useDesign'
 
 const scratch = new Object3D()
 const colour = new Color()
@@ -27,7 +27,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
   /** Draw this plant at a drag preview position instead (red while the spot is invalid). */
   override?: ObjectOverride | null
 }) {
-  const terrain = useTerrain()
+  const ground = useGround()
   const objects = usePlotStore((s) => s.objects)
   const selectedId = usePlotStore((s) => s.selectedObjectId)
   const view = usePlotStore((s) => s.view)
@@ -44,7 +44,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     }
   }, [plants])
   // Recomputed only when the terrain or the objects change (shared with the items and the store).
-  const flagged = useMemo(() => inTheWayFor({ ...terrain, objects }), [terrain, objects])
+  const flagged = useMemo(() => inTheWayFor({ ...ground, objects }), [ground, objects])
 
   const capacity = useRef(0)
   capacity.current = growCapacity(capacity.current, plants.length)
@@ -78,7 +78,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     const coneMesh = coneRef.current
     const stemMesh = stemRef.current
     if (roundMesh === null || coneMesh === null || stemMesh === null) return
-    const inputs = [plants, terrain, edges, flagged, selectedId, view, roundMesh, coneMesh, stemMesh]
+    const inputs = [plants, ground, edges, flagged, selectedId, view, roundMesh, coneMesh, stemMesh]
     const last = written.current
     const unchanged = last !== null && inputs.every((x, i) => x === last.inputs[i])
     const overrideId = override?.id ?? null
@@ -94,7 +94,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
     const transformOf = (original: Plant) => {
       const moved = override !== null && override.id === original.id
       const p = moved ? { ...original, position: override.position } : original
-      return { p, moved, t: plantInstanceTransform(p, plantBaseHeight(terrain, edges, p)) }
+      return { p, moved, t: plantInstanceTransform(p, plantBaseHeight(ground, edges, p)) }
     }
 
     // A drag only changes the override: each mesh rewrites just the dragged plant (and the one dragged before, if any).
@@ -127,7 +127,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
       place(stemMesh, i, t.stem)
       stemMesh.setColorAt(i, moved && override !== null && !override.valid ? colour.set(INVALID_COLOUR) : colour.set(STEM_COLOUR))
     })
-  }, [plants, groups, terrain, edges, flagged, selectedId, view, cap, override])
+  }, [plants, groups, ground, edges, flagged, selectedId, view, cap, override])
 
   const handlers = (list: Plant[]) => ({
     onPointerDown: (e: ThreeEvent<PointerEvent>) => {

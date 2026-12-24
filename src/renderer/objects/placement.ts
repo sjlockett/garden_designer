@@ -4,9 +4,9 @@ import type { Design, Terrain } from '../terrain/types'
 import { ITEM_SPECS, overallFootprint, solidFootprints } from './items'
 import type { GardenObject, Item, ItemType } from './types'
 
-export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'item' | 'plant'
+export type Conflict = 'outside-plot' | 'wall' | 'flight' | 'bed' | 'item' | 'plant'
 
-const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'item', 'plant']
+const ORDER: Conflict[] = ['outside-plot', 'wall', 'flight', 'bed', 'item', 'plant']
 const SEARCH_RADIUS = 5
 const MIN_OFFSET = 0.5
 
@@ -140,6 +140,7 @@ export function conflicts(
     if (pointInPolygon(o.position, design.boundary) !== 'inside') found.add('outside-plot')
   } else {
     if (!polygonWithin(mine.overall.poly, design.boundary)) found.add('outside-plot')
+    if (design.areas.some((a) => a.type === 'raised-bed' && shapesOverlap(mine.solids, [shape(a.outline)]))) found.add('bed')
     if (others.some((x) => x.kind === 'plant' && touchesAny(x.position, mine.solids))) found.add('plant')
   }
   if (overlappedItem(others, o, mine) !== undefined) found.add('item')
@@ -147,7 +148,7 @@ export function conflicts(
 }
 
 /** True when `after` adds no conflict that `before` did not already have. */
-export function noWorse(before: Conflict[], after: Conflict[]): boolean {
+export function noWorse<C>(before: C[], after: C[]): boolean {
   return after.every((c) => before.includes(c))
 }
 
@@ -188,6 +189,8 @@ export function conflictMessage(c: Conflict, itemType?: ItemType): string {
       return 'That spot is on a retaining wall.'
     case 'flight':
       return 'That spot is on a flight of steps.'
+    case 'bed':
+      return 'That spot is in a raised bed.'
     case 'item':
       // overlappedItemType names the item whenever conflicts() finds 'item' (both use overlappedItem); the fallback is defensive
       return itemType === undefined ? 'That spot overlaps an item.' : `That spot overlaps a ${ITEM_SPECS[itemType].label.toLowerCase()}.`
@@ -198,26 +201,31 @@ export function conflictMessage(c: Conflict, itemType?: ItemType): string {
 
 /** The nearest conflict-free spot for a copy of `o`: first (+d, +d), then grid spots by distance, within 5 m. */
 export function duplicateSpot(design: Design, edges: DerivedEdges, o: GardenObject, snapStep: number): Point | null {
-  const d = Math.max(snapStep, MIN_OFFSET)
   const footprints = footprintsOf(design, edges)
-  const free = (i: number, j: number): Point | null => {
-    const position = { x: o.position.x + i * d, z: o.position.z + j * d }
-    return conflicts(design, edges, { ...o, position }, undefined, footprints).length === 0 ? position : null
-  }
-  const first = free(1, 1)
-  if (first !== null) return first
-  const n = Math.floor(SEARCH_RADIUS / d + 1e-9)
+  const at = (d: Point): Point => ({ x: o.position.x + d.x, z: o.position.z + d.z })
+  const found = nearestFree(snapStep, (d) => conflicts(design, edges, { ...o, position: at(d) }, undefined, footprints).length === 0)
+  return found && at(found)
+}
+
+/**
+ * The offset for a copy that `free` accepts: first (+d, +d), where d is the snap step but at least 0.5 m, then grid
+ * offsets by distance, within 5 m plus `reach`.
+ */
+export function nearestFree(snapStep: number, free: (delta: Point) => boolean, reach = 0): Point | null {
+  const d = Math.max(snapStep, MIN_OFFSET)
+  const radius = SEARCH_RADIUS + reach
+  const n = Math.floor(radius / d + 1e-9)
   const grid: [number, number][] = []
   for (let i = -n; i <= n; i++) {
     for (let j = -n; j <= n; j++) {
       if ((i === 0 && j === 0) || (i === 1 && j === 1)) continue
-      if (Math.hypot(i, j) * d <= SEARCH_RADIUS + 1e-9) grid.push([i, j])
+      if (Math.hypot(i, j) * d <= radius + 1e-9) grid.push([i, j])
     }
   }
   grid.sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))
-  for (const [i, j] of grid) {
-    const p = free(i, j)
-    if (p !== null) return p
+  for (const [i, j] of [[1, 1], ...grid]) {
+    const delta = { x: i * d, z: j * d }
+    if (free(delta)) return delta
   }
   return null
 }

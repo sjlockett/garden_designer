@@ -1,5 +1,6 @@
 import type { Point } from '../plot/geometry'
 import type { GardenObject } from '../objects/types'
+import type { Area } from '../areas/types'
 
 export type GroundType = 'lawn' | 'gravel' | 'soil' | 'paving'
 
@@ -35,7 +36,11 @@ export type Design = {
   existing: ExistingGround
   terraces: Terrace[]
   house: House
+  /** Beds, paths, gravel and decking, in drawing order: later ones are drawn on top. */
+  areas: Area[]
   objects: GardenObject[]
 }
-/** Everything in a design but the objects: what ground, walls, steps and the house are built from. */
-export type Terrain = Omit<Design, 'objects'>
+/** Everything in a design but the areas and objects: what ground, walls, steps and the house are built from. */
+export type Terrain = Omit<Design, 'areas' | 'objects'>
+/** Everything that things stand on: the terrain and the areas drawn on it. */
+export type Ground = Omit<Design, 'objects'>

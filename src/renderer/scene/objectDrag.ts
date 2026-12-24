@@ -2,7 +2,7 @@ import type { Point } from '../plot/geometry'
 import { itemLayout } from '../objects/ground'
 import type { Item } from '../objects/types'
 import type { DerivedEdges } from '../terrain/edges'
-import type { Terrain } from '../terrain/types'
+import type { Ground } from '../terrain/types'
 
 /** Pointer travel (px) below which a press on an object is just a select. */
 export const DRAG_THRESHOLD_PX = 4
@@ -46,13 +46,13 @@ export const RING_LIFT = 0.03
  * preview when there is one, so the ring follows an item dragged onto another terrace level.
  */
 export function ringHeight(
-  terrain: Terrain,
+  ground: Ground,
   edges: DerivedEdges,
   item: Item,
   preview: { position: Point; rotation?: number } | null
 ): number {
   const shown = preview === null ? item : { ...item, position: preview.position, rotation: preview.rotation ?? item.rotation }
-  return itemLayout(terrain, edges, shown).baseY + RING_LIFT
+  return itemLayout(ground, edges, shown).baseY + RING_LIFT
 }
 
 /** The rotate ring sits this far beyond the item's half size. */

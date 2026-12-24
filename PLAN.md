@@ -249,6 +249,14 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Speed: the test garden gains 3 ponds. The frame rate and edit time need checking on the development PC (`npm run test:perf`).
   - End-to-end tests: `e2e/ponds.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-ponds-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m6-ponds.md`.
   - Known limits: straight edges only (curves are Phase 2). A pond left across a new terrace edge is drawn flat in the warning colour until moved.
+- **Milestone 7 done (2026-12-24): measure and properties.**
+  - Tape measure: click Measure or press M, then click two points. The level distance shows on the line, plus how much higher or lower the second point is. It works in the 3D and top views. It is temporary: a third click starts again, and Esc or any change to the design clears it.
+  - The tape catches corners and edges of the plot, house, terraces, areas, ponds, fences, walls, hedges and furniture, and plant centres, within a few pixels on screen. Pointing at the top corner of a building or a piece of furniture measures from its foot. Otherwise it measures exactly where you click, ignoring the grid.
+  - A selected area, pond, terrace or line shows the length of each edge, live while you drag a corner. Selected furniture shows its width and depth.
+  - Dragging furniture or a plant shows the gap from each of its four sides to the first solid thing or boundary straight ahead.
+  - The side panel gains m² for areas, ponds and terraces, total length for lines, and approximate litres for ponds.
+  - End-to-end tests: `e2e/measure.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-measure-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m7-measure.md`.
+  - Known limits: no measuring in walk mode, and no angles or heights up walls. Gaps for a plant look straight out from its middle, so they miss things to one side. The tape can catch a corner hidden behind something.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

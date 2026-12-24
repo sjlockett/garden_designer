@@ -49,3 +49,10 @@ export function formatLength(metres: number): string {
 export function formatArea(squareMetres: number): string {
   return `${squareMetres.toFixed(2)} m²`
 }
+
+/** Cubic metres of water as litres, to about three figures: "about 1,840 litres". */
+export function formatLitres(cubicMetres: number): string {
+  const litres = cubicMetres * 1000
+  const step = litres >= 1000 ? 10 : 1
+  return `about ${(Math.round(litres / step) * step).toLocaleString('en-GB')} litres`
+}

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { usePlotStore } from '../state/plotStore'
+import { isDrawing, usePlotStore } from '../state/plotStore'
 import { isTypingTarget } from './keys'
 import { handleShortcut } from './shortcuts'
 
@@ -16,7 +16,7 @@ export function Toolbar({ version }: { version: string }) {
   const snapStep = usePlotStore((s) => s.snapStep)
   const canUndo = usePlotStore((s) => s.canUndo())
   const canRedo = usePlotStore((s) => s.canRedo())
-  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep, enterWalk, undo, redo } = usePlotStore.getState()
+  const { startDrawing, startTerrace, cancelDrawing, toggleView, setSnapStep, enterWalk, undo, redo, startMeasure, stopMeasure } = usePlotStore.getState()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -27,6 +27,11 @@ export function Toolbar({ version }: { version: string }) {
       if (isTypingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return
       if (e.code === 'KeyW' && !e.repeat) {
         if (usePlotStore.getState().enterWalk()) e.preventDefault()
+      } else if (e.code === 'KeyM' && !e.repeat) {
+        const s = usePlotStore.getState()
+        if (s.mode === 'measure') s.stopMeasure()
+        else s.startMeasure()
+        e.preventDefault()
       } else if (e.key === 't' || e.key === 'T') {
         usePlotStore.getState().toggleView()
         e.preventDefault()
@@ -36,6 +41,7 @@ export function Toolbar({ version }: { version: string }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const measuring = mode === 'measure'
   const drawing = mode === 'draw-plot'
   const drawingTerrace = mode === 'draw-terrace'
 
@@ -74,10 +80,21 @@ export function Toolbar({ version }: { version: string }) {
           type="button"
           data-testid="walk"
           title="Walk around (W)"
-          disabled={mode !== 'select' && mode !== 'place'}
+          disabled={isDrawing(mode)}
           onClick={() => enterWalk()}
         >
           Walk
+        </button>
+        <button
+          type="button"
+          data-testid="measure"
+          title="Measure between two points (M)"
+          aria-pressed={measuring}
+          className={measuring ? 'active' : ''}
+          disabled={isDrawing(mode)}
+          onClick={() => (measuring ? stopMeasure() : startMeasure())}
+        >
+          Measure
         </button>
         <button type="button" data-testid="undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => undo()}>
           Undo

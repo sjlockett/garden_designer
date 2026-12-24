@@ -39,6 +39,11 @@ export function handleShortcut(e: KeyboardEvent, s: PlotStore): boolean {
       s.stopPlacing()
       return true
     }
+    if (s.mode === 'measure') {
+      if (s.tape.length > 0) s.clearTape()
+      else s.stopMeasure()
+      return true
+    }
     if (s.selectedObjectId === null && s.selectedAreaId === null && s.selectedLineId === null && s.selectedPondId === null && s.selectedTerraceId === null) return false
     s.selectTerrace(null) // clears every selection
     return true

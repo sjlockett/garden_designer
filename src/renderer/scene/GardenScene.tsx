@@ -9,6 +9,7 @@ import { isDrawing, usePlotStore } from '../state/plotStore'
 import { AreaHandles } from './AreaHandles'
 import { AreasMesh } from './AreasMesh'
 import { CameraRig } from './CameraRig'
+import { GapLines, ItemSizes } from './Dimensions'
 import { DrawOutlineTool } from './DrawOutlineTool'
 import { TerraceHandles } from './TerraceHandles'
 import { TerrainGround } from './TerrainGround'
@@ -18,6 +19,7 @@ import { CameraProbe } from './CameraProbe'
 import { TestProbe } from './TestProbe'
 import { PlantsMesh } from './PlantsMesh'
 import { ItemsMesh } from './ItemsMesh'
+import { MeasureTool } from './MeasureTool'
 import { PlaceTool } from './PlaceTool'
 import { CatalogueDrop } from './CatalogueDrop'
 import { RotateRing } from './RotateRing'
@@ -36,6 +38,7 @@ function Objects() {
       <PlantsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
       <ItemsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
       {mode === 'select' && view !== 'walk' && <RotateRing override={override} onPreview={setRingOverride} />}
+      {mode === 'select' && view !== 'walk' && (dragOverride ? <GapLines override={dragOverride} /> : <ItemSizes override={ringOverride} />)}
       {mode === 'place' && view !== 'walk' && <PlaceTool />}
       {view !== 'walk' && <CatalogueDrop />}
     </>
@@ -88,6 +91,7 @@ export function GardenScene() {
       )}
 
       {isDrawing(mode) && <DrawOutlineTool />}
+      {mode === 'measure' && view !== 'walk' && <MeasureTool />}
       {mode === 'select' && view !== 'walk' && <TerraceHandles />}
       {mode === 'select' && view !== 'walk' && <AreaHandles />}
       {mode === 'select' && view !== 'walk' && <LineHandles />}

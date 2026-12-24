@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
-import { Html, Line } from '@react-three/drei'
+import { Line } from '@react-three/drei'
 import { isNearFirst } from '../plot/draw'
 import { snapPoint, type Point } from '../plot/geometry'
 import { usePlotStore } from '../state/plotStore'
 import { formatLength } from '../units/units'
 import { isTypingTarget } from '../app/keys'
 import { heightAt } from '../terrain/height'
+import { SceneLabel } from './Dimensions'
 import { pickSurface } from './pickSurface'
 import { useTerrain } from './useDesign'
 
@@ -79,9 +80,11 @@ export function DrawOutlineTool() {
       {last && rubberEnd && (last.x !== rubberEnd.x || last.z !== rubberEnd.z) && (
         <>
           <Line points={[[last.x, y(last), last.z], [rubberEnd.x, y(rubberEnd), rubberEnd.z]]} color={colour} lineWidth={2} dashed dashSize={0.2} gapSize={0.12} />
-          <Html position={[(last.x + rubberEnd.x) / 2, y(rubberEnd) + 0.3, (last.z + rubberEnd.z) / 2]} center className="length-label">
-            {formatLength(Math.hypot(rubberEnd.x - last.x, rubberEnd.z - last.z))}
-          </Html>
+          <SceneLabel at={[(last.x + rubberEnd.x) / 2, y(rubberEnd) + 0.3, (last.z + rubberEnd.z) / 2]}>
+            <div className="length-label">
+              {formatLength(Math.hypot(rubberEnd.x - last.x, rubberEnd.z - last.z))}
+            </div>
+          </SceneLabel>
         </>
       )}
 

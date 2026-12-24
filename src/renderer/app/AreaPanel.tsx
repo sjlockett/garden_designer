@@ -1,8 +1,10 @@
 import { AREA_GROUPS, AREA_LABELS, BED_MATERIALS } from '../areas/areas'
 import type { Area, AreaType, BedMaterial } from '../areas/types'
-import { edgeLengths } from '../plot/geometry'
+import { edgeLengths, polygonArea } from '../plot/geometry'
 import { usePlotStore } from '../state/plotStore'
+import { formatArea } from '../units/units'
 import { LengthInput } from './LengthInput'
+import { Stat } from './Stat'
 
 function AreaButton({ type }: { type: AreaType }) {
   const pressed = usePlotStore((s) => s.mode === 'draw-area' && s.drawAreaType === type)
@@ -54,6 +56,7 @@ export function AreaFields({ area }: { area: Area }) {
           onBlur={endGroup}
         />
       </label>
+      <Stat label="Area" value={formatArea(polygonArea(area.outline))} testId="area-size" />
       {area.type === 'raised-bed' && (
         <>
           <label className="field">

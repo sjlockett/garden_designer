@@ -6,19 +6,21 @@ export const TERRAIN_SURFACE = { terrainSurface: true }
 
 const raycaster = new Raycaster()
 
-/**
- * Where a pointer ray meets the visible terrain (ground and terrace tops), as a plot point.
- * Returns `fallback` (which may be null) when nothing is hit.
- */
-export function pickSurface<F extends Point | null>(scene: Scene, ray: Ray, fallback: F): Point | F {
+/** Where a pointer ray meets the visible terrain (ground, terrace tops, beds, decks and water), or null. */
+export function hitSurface(scene: Scene, ray: Ray): Vector3 | null {
   const meshes: Object3D[] = []
   scene.traverse((o) => {
     if ((o as Mesh).isMesh && o.userData.terrainSurface === true) meshes.push(o)
   })
   raycaster.ray.copy(ray)
   raycaster.far = Infinity
-  const hit = raycaster.intersectObjects(meshes, false)[0]
-  return hit ? { x: hit.point.x, z: hit.point.z } : fallback
+  return raycaster.intersectObjects(meshes, false)[0]?.point ?? null
+}
+
+/** Where a pointer ray meets the visible terrain, as a plot point; `fallback` (which may be null) when nothing is hit. */
+export function pickSurface<F extends Point | null>(scene: Scene, ray: Ray, fallback: F): Point | F {
+  const hit = hitSurface(scene, ray)
+  return hit ? { x: hit.x, z: hit.z } : fallback
 }
 
 const plane = new Plane(new Vector3(0, 1, 0))

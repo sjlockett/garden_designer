@@ -14,7 +14,7 @@ function ViewHint() {
     view === 'top'
       ? 'Drag to pan · Scroll to zoom · T for 3D view'
       : 'Left-drag to orbit · Right-drag to pan · Scroll to zoom · T for top view'
-  const lead = mode === 'draw-plot' ? 'Click to place corners' : mode === 'draw-terrace' ? 'Click to place terrace corners' : mode === 'draw-area' ? 'Click to place corners of the area' : mode === 'draw-line' ? 'Click to place points, Enter to finish' : mode === 'draw-pond' ? 'Click to place corners of the pond' : null
+  const lead = mode === 'draw-plot' ? 'Click to place corners' : mode === 'draw-terrace' ? 'Click to place terrace corners' : mode === 'draw-area' ? 'Click to place corners of the area' : mode === 'draw-line' ? 'Click to place points, Enter to finish' : mode === 'draw-pond' ? 'Click to place corners of the pond' : mode === 'measure' ? 'Click two points to measure, Esc to clear' : null
   return <div className="hint">{lead ? `${lead} · ${camera}` : `${camera} · Grid: 1 m`}</div>
 }
 

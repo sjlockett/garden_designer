@@ -13,6 +13,7 @@ import type { Line, LinePatch, LineType } from '../lines/types'
 import { edgingWidth, newPond, POND_DEPTH_LIMITS } from '../ponds/ponds'
 import { movedPond, plantsIn, plantsLost, pondConflictMessage, pondConflicts, pondsOutside } from '../ponds/rules'
 import type { Pond } from '../ponds/types'
+import type { TapePoint } from '../measure/tape'
 import { catalogueIdOf, isPlantForm, labelOf, newObjectFor } from '../objects/catalogue'
 import { PLANT_LIMITS } from '../objects/plant'
 import { ITEM_SPECS } from '../objects/items'
@@ -32,7 +33,7 @@ import { emptyHistory, record, redo as redoStep, undo as undoStep, type History 
 import type { Design, ExistingGround, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 
 export type { GroundType }
-export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'draw-area' | 'draw-line' | 'draw-pond' | 'place'
+export type Mode = 'select' | 'draw-plot' | 'draw-terrace' | 'draw-area' | 'draw-line' | 'draw-pond' | 'place' | 'measure'
 /** True while an outline or line (the plot, a terrace, an area, a pond, a fence, wall or hedge) is being drawn. */
 export const isDrawing = (mode: Mode): boolean => mode === 'draw-plot' || mode === 'draw-terrace' || mode === 'draw-area' || mode === 'draw-line' || mode === 'draw-pond'
 /** Drawing something that is refused with a notice, which the next drawing action clears. */
@@ -76,6 +77,8 @@ export type PlotData = {
   drawLineType: LineType | null
   /** What a click adds in place mode. */
   placeId: CatalogueId | null
+  /** The ends of the tape in measure mode: none, the first, or both. Never saved, and not part of undo. */
+  tape: TapePoint[]
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
   /** A new boundary waiting for confirmation because it would remove terraces, areas, ponds, lines or objects (by name). */
@@ -100,7 +103,7 @@ export type PlotActions = {
   /** Close the outline from the current points. Returns false if they are not a valid shape. */
   finishDrawing(): boolean
   toggleView(): void
-  /** Start walking (stopping placing). Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
+  /** Start walking (stopping placing or measuring). Refused (false) while drawing, while a boundary change awaits confirmation, or when already walking. */
   enterWalk(): boolean
   leaveWalk(): void
   saveOrbitPose(pose: OrbitPose): void
@@ -186,6 +189,13 @@ export type PlotActions = {
   updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
   removeOpening(id: string): boolean
 
+  /** Get the tape measure out, clearing the selection. Refused (false) while drawing, walking, dragging or confirming a boundary. */
+  startMeasure(): boolean
+  stopMeasure(): void
+  /** Put down the next end of the tape; with both ends down, start a new measurement. */
+  measureClick(p: TapePoint): void
+  clearTape(): void
+
   /** Enter place mode for catalogue `id`. Refused while drawing, walking or confirming a boundary; clears both selections. */
   startPlacing(id: CatalogueId): void
   stopPlacing(): void
@@ -254,6 +264,7 @@ export function initialPlotState(): PlotData {
     drawAreaType: null,
     drawLineType: null,
     placeId: null,
+    tape: [],
     notice: null,
     pendingBoundary: null,
     history: emptyHistory(),
@@ -334,7 +345,7 @@ function highestId(ids: string[], prefix: string): number {
 }
 
 export const usePlotStore = create<PlotStore>()((set, get) => {
-  const idle = { mode: 'select', draft: null, drawError: null, placeId: null, drawAreaType: null, drawLineType: null } as const
+  const idle = { mode: 'select', draft: null, drawError: null, placeId: null, drawAreaType: null, drawLineType: null, tape: [] as TapePoint[] } as const
 
   /**
    * A successful design edit: record an undo step if the design changes, apply it and clear any
@@ -349,7 +360,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     const history = changes ? record(s.history, designOf(s), group) : s.history
     const change = !changes ? null : changesDesign(s, patch, TERRAIN_KEYS) ? 'terrain' : 'areas' in patch && s.ponds.length > 0 ? 'areas' : null
     const notice = change === null ? null : inTheWayNotice(designOf(s), designOf({ ...s, ...patch }), change)
-    set({ ...patch, history, notice })
+    // A measurement of the old design would be wrong.
+    set({ ...(changes && s.tape.length > 0 ? { tape: [] } : {}), ...patch, history, notice })
   }
 
   /** Restore a design from history in a clean select mode, dropping a selection whose target vanished. */
@@ -653,7 +665,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
 
     enterWalk() {
       const { mode, pendingBoundary, view } = get()
-      if ((mode !== 'select' && mode !== 'place') || pendingBoundary !== null || view === 'walk') return false
+      if (isDrawing(mode) || pendingBoundary !== null || view === 'walk') return false
       set({ ...idle, walkReturnView: view, view: 'walk' })
       return true
     },
@@ -1058,14 +1070,31 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return true
     },
 
+    startMeasure() {
+      const s = get()
+      if (isDrawing(s.mode) || s.view === 'walk' || s.dragging || s.pendingBoundary !== null) return false
+      set({ ...idle, ...NO_SELECTION, mode: 'measure', notice: null, history: endedGroup(s.history) })
+      return true
+    },
+
+    stopMeasure() {
+      if (get().mode === 'measure') set({ ...idle })
+    },
+
+    measureClick(p) {
+      const { mode, tape } = get()
+      if (mode === 'measure') set({ tape: tape.length === 1 ? [tape[0], p] : [p] })
+    },
+
+    clearTape: () => set({ tape: [] }),
+
     startPlacing(id) {
       const { mode, view, pendingBoundary } = get()
       if (isDrawing(mode) || view === 'walk' || pendingBoundary !== null) return
       set({
+        ...idle,
         mode: 'place',
         placeId: id,
-        draft: null,
-        drawError: null,
         ...NO_SELECTION,
         history: endedGroup(get().history)
       })
@@ -1099,7 +1128,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         set({ notice: conflictNotice(design, o, found[0]) })
         return false
       }
-      edit({ objects: [...s.objects, o], ...NO_SELECTION, selectedObjectId: o.id, ...(s.mode === 'place' ? idle : {}) })
+      edit({ objects: [...s.objects, o], ...NO_SELECTION, selectedObjectId: o.id, ...(s.mode === 'select' ? {} : idle) })
       return true
     },
 
@@ -1159,7 +1188,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       }
       const fresh = makeObject(catalogueIdOf(o), spot)
       const copy: GardenObject = { ...o, id: fresh.id, name: fresh.name, position: spot }
-      edit({ objects: [...s.objects, copy], ...NO_SELECTION, selectedObjectId: copy.id, ...(s.mode === 'place' ? idle : {}) })
+      edit({ objects: [...s.objects, copy], ...NO_SELECTION, selectedObjectId: copy.id, ...(s.mode === 'select' ? {} : idle) })
       return true
     },
 

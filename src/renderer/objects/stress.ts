@@ -2,6 +2,8 @@ import { newArea } from '../areas/areas'
 import type { Area, AreaType } from '../areas/types'
 import { rectangle } from '../plot/geometry'
 import { defaultHouse } from '../house/house'
+import { newLine } from '../lines/lines'
+import type { Line, LineType } from '../lines/types'
 import type { Design } from '../terrain/types'
 import { newItem, POLE_SIZE } from './items'
 import { newPlant } from './plant'
@@ -57,8 +59,24 @@ function stressAreas(): Area[] {
   return areas
 }
 
+/** 6 lines: a fence round the three sides away from the house, and hedges, walls and a picket fence just inside it. */
+function stressLines(): Line[] {
+  const [x, z] = [WIDTH / 2, LENGTH / 2]
+  const side = (type: LineType, n: number, at: number, from: number, to: number): Line =>
+    newLine(type, `l${n}`, n, [{ x: at, z: from }, { x: at, z: to }], false)
+  const picket = side('fence', 4, -x + 0.5, 6, 13)
+  return [
+    newLine('fence', 'l1', 1, [{ x: -x, z: -z }, { x: -x, z }, { x, z }, { x, z: -z }], false),
+    side('hedge', 2, -x + 0.5, -11, -3),
+    side('wall', 3, -x + 0.5, -2, 5),
+    picket.type === 'fence' ? { ...picket, style: 'picket', height: 0.9 } : picket,
+    side('hedge', 5, x - 0.5, -11, 0),
+    side('wall', 6, x - 0.5, 1, 13)
+  ]
+}
+
 /**
- * A 40 x 30 m plot with the default house, 40 drawn areas, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
+ * A 40 x 30 m plot with the default house, 40 drawn areas, 6 lines, 300 mixed items (a grid of furniture and a strip of larger structures) and 2,000 plants of mixed forms, for the
  * performance check. Every object is valid (no conflicts), and the area around the walk start stays clear.
  */
 export function stressDesign(): Design {
@@ -120,6 +138,7 @@ export function stressDesign(): Design {
     terraces: [],
     house: defaultHouse(boundary),
     areas: stressAreas(),
+    lines: stressLines(),
     objects
   }
 }

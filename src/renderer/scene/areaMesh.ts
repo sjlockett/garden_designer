@@ -2,14 +2,14 @@ import { BufferGeometry, Float32BufferAttribute } from 'three'
 import { inwardNormal, polygonsOverlap, type Point } from '../plot/geometry'
 import type { Area } from '../areas/types'
 
-type V3 = [number, number, number]
+export type V3 = [number, number, number]
 
 /** Overlapping decks of the same height are drawn this much apart, the later one higher. */
 const DECK_LIFT = 0.002
 /** A mitred corner reaches in at most this many thicknesses, so a very sharp corner doesn't spike. */
 const MAX_MITRE = 3
 /** How much darker every other board or course is. */
-const BAND_SHADES = [1, 0.86]
+export const BAND_SHADES = [1, 0.86]
 
 /** Each corner of the outline moved inwards so every edge moves in by `t` (outline order kept). */
 export function mitredInset(outline: Point[], t: number): Point[] {
@@ -31,7 +31,7 @@ export function mitredInset(outline: Point[], t: number): Point[] {
 }
 
 /** Gathers flat convex faces, each wound to face `out`, with one shade per face. */
-class Faces {
+export class Faces {
   private positions: number[] = []
   private colours: number[] = []
 

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Grid } from '@react-three/drei'
+import { LineHandles } from './LineHandles'
+import { LinesMesh } from './LinesMesh'
 import { isDrawing, usePlotStore } from '../state/plotStore'
 import { AreaHandles } from './AreaHandles'
 import { AreasMesh } from './AreasMesh'
@@ -62,6 +64,7 @@ export function GardenScene() {
       <TerrainGround />
       <WallsAndSteps />
       <AreasMesh />
+      <LinesMesh />
       <HouseMesh />
       <Objects />
 
@@ -84,6 +87,7 @@ export function GardenScene() {
       {isDrawing(mode) && <DrawOutlineTool />}
       {mode === 'select' && view !== 'walk' && <TerraceHandles />}
       {mode === 'select' && view !== 'walk' && <AreaHandles />}
+      {mode === 'select' && view !== 'walk' && <LineHandles />}
 
       <CameraRig />
       <CameraProbe />

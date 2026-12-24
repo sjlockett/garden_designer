@@ -6,16 +6,19 @@ import { areaBase, areaEdgeHeight, areaTop, type AreaBase } from '../areas/heigh
 import type { Area, AreaType, BedMaterial } from '../areas/types'
 import type { DerivedEdges } from '../terrain/edges'
 import type { Terrain } from '../terrain/types'
-import { areasInTheWayFor } from '../objects/derived'
-import { usePlotStore } from '../state/plotStore'
+import { movedOutline } from '../areas/areas'
+import { moveAreaBy } from '../areas/rules'
+import { areasInTheWayFor, edgesFor } from '../objects/derived'
+import type { Point } from '../plot/geometry'
+import { designOf, usePlotStore } from '../state/plotStore'
 import { bandedSides, bedRim, deckLifts } from './areaMesh'
 import { areaTexture, type PatternName } from './areaTextures'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
 import { FLAGGED_COLOUR, INVALID_COLOUR, objectsInteractive } from './objectInteraction'
 import { TERRAIN_SURFACE } from './pickSurface'
 import { flatGeometry } from './terrainMesh'
-import { useAreaDrag } from './useAreaDrag'
 import { useEdges, useGround, useTerrain } from './useDesign'
+import { useShapeDrag, type ShapeFor } from './useShapeDrag'
 
 const SURFACE: Record<AreaType, { colour: string; pattern: PatternName }> = {
   'raised-bed': { colour: '#6b4a31', pattern: 'soil' },
@@ -36,7 +39,7 @@ const OUTLINE_LIFT = 0.02
 /** Areas that lie on the ground are drawn this far above it, clear of terrace tops and the tops of retaining walls. */
 const FLAT_LIFT = 0.02
 
-function useDisposed(geometry: BufferGeometry | null): void {
+export function useDisposed(geometry: BufferGeometry | null): void {
   useEffect(() => () => geometry?.dispose(), [geometry])
 }
 
@@ -123,6 +126,30 @@ function useBases(areas: Area[], terrain: Terrain, edges: DerivedEdges): Map<str
   }, [areas, terrain, edges])
 }
 
+const GHOST_LIFT = 0.05
+
+/** Dragging an area: only the selected one moves, so pressing on any other still turns the view. */
+const areaDrag: ShapeFor = (s, id) => {
+  const area = s.areas.find((a) => a.id === id)
+  if (area === undefined || s.selectedAreaId !== id) return null
+  const design = designOf(s)
+  const edges = edgesFor(design)
+  const base = areaBase(design, edges, area.outline)
+  return {
+    corner: area.outline[0],
+    surface: (p: Point) => areaEdgeHeight(base, area, p),
+    ghostAt(delta) {
+      const outline = movedOutline(area.outline, delta)
+      const moved = areaBase(design, edges, outline)
+      return {
+        points: [...outline, outline[0]].map((p) => [p.x, areaEdgeHeight(moved, area, p) + GHOST_LIFT, p.z]),
+        valid: moveAreaBy(design, edges, area, delta).ok
+      }
+    },
+    commit: (delta) => usePlotStore.getState().moveArea(id, delta)
+  }
+}
+
 /** Every drawn area: click to select, then drag to move. */
 export function AreasMesh() {
   const terrain = useTerrain()
@@ -130,7 +157,7 @@ export function AreasMesh() {
   const edges = useEdges()
   const selectedId = usePlotStore((s) => s.selectedAreaId)
   const view = usePlotStore((s) => s.view)
-  const { onAreaPointerDown, ghost } = useAreaDrag()
+  const { onShapePointerDown, ghost } = useShapeDrag(areaDrag)
   const { areas } = ground
   const flagged = useMemo(() => areasInTheWayFor(ground), [ground])
   const bases = useBases(areas, terrain, edges)
@@ -151,7 +178,7 @@ export function AreasMesh() {
         onClick={onClick}
         onPointerDown={(e) => {
           const id = pickedArea(e)
-          if (id !== null) onAreaPointerDown(id, e)
+          if (id !== null) onShapePointerDown(id, e)
         }}
       >
         {areas.map((a, i) => (

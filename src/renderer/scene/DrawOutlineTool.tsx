@@ -17,13 +17,14 @@ const LIFT = 0.03
 const PLOT_COLOUR = '#e8590c'
 const TERRACE_COLOUR = '#1971c2'
 const AREA_COLOUR = '#7048e8'
+const LINE_COLOUR = '#c2255c'
 
-/** Click on the ground to place outline points while drawing the plot, a terrace or an area. */
+/** Click on the ground to place outline points while drawing the plot, a terrace, an area or a line. */
 export function DrawOutlineTool() {
   const mode = usePlotStore((s) => s.mode)
   const design = useTerrain()
   const scene = useThree((s) => s.scene)
-  const colour = mode === 'draw-terrace' ? TERRACE_COLOUR : mode === 'draw-area' ? AREA_COLOUR : PLOT_COLOUR
+  const colour = mode === 'draw-terrace' ? TERRACE_COLOUR : mode === 'draw-area' ? AREA_COLOUR : mode === 'draw-line' ? LINE_COLOUR : PLOT_COLOUR
   const draft = usePlotStore((s) => s.draft)
   const snapStep = usePlotStore((s) => s.snapStep)
   const drawClick = usePlotStore((s) => s.drawClick)

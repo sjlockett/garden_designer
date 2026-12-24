@@ -17,6 +17,7 @@ export function handleShortcut(e: KeyboardEvent, s: PlotStore): boolean {
     else if (k === 'y' || (k === 'z' && e.shiftKey)) s.redo()
     else if (k === 'd' && !e.shiftKey && !busy && s.selectedObjectId !== null) s.duplicateObject(s.selectedObjectId)
     else if (k === 'd' && !e.shiftKey && !busy && s.selectedAreaId !== null) s.duplicateArea(s.selectedAreaId)
+    else if (k === 'd' && !e.shiftKey && !busy && s.selectedLineId !== null) s.duplicateLine(s.selectedLineId)
     else return false
     return true
   }
@@ -25,6 +26,7 @@ export function handleShortcut(e: KeyboardEvent, s: PlotStore): boolean {
     if (busy) return false
     if (s.selectedObjectId !== null) s.deleteObject(s.selectedObjectId)
     else if (s.selectedAreaId !== null) s.deleteArea(s.selectedAreaId)
+    else if (s.selectedLineId !== null) s.deleteLine(s.selectedLineId)
     else return false
     return true
   }
@@ -35,7 +37,7 @@ export function handleShortcut(e: KeyboardEvent, s: PlotStore): boolean {
       s.stopPlacing()
       return true
     }
-    if (s.selectedObjectId === null && s.selectedAreaId === null && s.selectedTerraceId === null) return false
+    if (s.selectedObjectId === null && s.selectedAreaId === null && s.selectedLineId === null && s.selectedTerraceId === null) return false
     s.selectTerrace(null) // clears every selection
     return true
   }

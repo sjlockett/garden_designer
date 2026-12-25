@@ -86,6 +86,8 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 
 ### Phase 3 (nice to have)
 - Real plant database (common + Latin names, mature size, sun/soil needs, flowering months) — next, being scoped (2026-12-25)
+  - About 150 common UK garden plants, built into the app. Must include a **tree fern** (Dicksonia antarctica).
+  - Each plant needs a proper 3D model, made in code. Samples so far, not yet used by the app: silver birch, lavender, hosta and tree fern (`src/renderer/scene/plantModels/`). They have 10,000–30,000 triangles each, so lighter versions are needed for plants further away.
 - Fountains and streams, lighting at night, day/night cycle
 - Importing your own 3D models (.glb)
 - More realistic visual style

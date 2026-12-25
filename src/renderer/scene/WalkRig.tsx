@@ -10,6 +10,7 @@ import { moveWalker } from '../walk/move'
 import { obstacleGrid, walkObstacles } from '../walk/obstacles'
 import { walkStart } from '../walk/start'
 import { useHeldKeys } from '../walk/useHeldKeys'
+import { useMouseCapture } from '../walk/useMouseCapture'
 import { useDesign, useEdges } from './useDesign'
 
 /** The canvas: clicking it (re)captures the mouse for looking around. */
@@ -40,16 +41,10 @@ export function WalkRig() {
     cam.lookAt(pos.current.x + start.facing.x, eye.current, pos.current.z + start.facing.z)
   }, [])
 
-  // Capture the mouse straight away. Chromium may refuse (for example just after leaving walk
-  // mode); the overlay then asks for a click on the canvas, which locks via the selector.
-  useEffect(() => {
-    try {
-      const pending = (controls.current?.domElement as HTMLElement | undefined)?.requestPointerLock?.()
-      if (pending instanceof Promise) pending.catch(() => {})
-    } catch {
-      // The overlay's prompt covers a refusal.
-    }
-  }, [])
+  const { onLock, onUnlock } = useMouseCapture(
+    () => controls.current?.domElement as HTMLElement | undefined,
+    () => usePlotStore.getState().leaveWalk()
+  )
 
   // Esc while the mouse isn't captured leaves walk mode. (Esc while captured only releases the
   // capture, with no key event; onUnlock handles that.)
@@ -60,11 +55,6 @@ export function WalkRig() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
-
-  /** Losing the capture with the window still focused means Esc; losing focus (alt-tab) keeps you walking. */
-  const onUnlock = (): void => {
-    if (document.hasFocus()) usePlotStore.getState().leaveWalk()
-  }
 
   useFrame((_, dt) => {
     const cam = camera.current
@@ -87,6 +77,7 @@ export function WalkRig() {
         selector={WALK_LOCK_SELECTOR}
         minPolarAngle={PITCH_MARGIN}
         maxPolarAngle={Math.PI - PITCH_MARGIN}
+        onLock={onLock}
         onUnlock={onUnlock}
       />
     </>

@@ -81,11 +81,11 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 ### Phase 2
 - Curved edges for beds, paths, ponds and the boundary
 - ~~Sun position by location, date and time~~ Simplified on 2026-12-25 to picking the light's direction and height (done)
-- Plant growth slider: "planting day" vs "in 5 years" sizes
+- ~~Plant growth slider~~ Dropped on 2026-12-25: not needed
 - Seasonal look (spring/summer/autumn/winter foliage)
 
 ### Phase 3 (nice to have)
-- Real plant database (common + Latin names, mature size, sun/soil needs, flowering months)
+- Real plant database (common + Latin names, mature size, sun/soil needs, flowering months) — next, being scoped (2026-12-25)
 - Fountains and streams, lighting at night, day/night cycle
 - Importing your own 3D models (.glb)
 - More realistic visual style

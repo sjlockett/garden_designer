@@ -314,6 +314,19 @@ input.invalid {
   text-align: left;
 }
 
+input.search {
+  width: 100%;
+  margin-bottom: 6px;
+  box-sizing: border-box;
+}
+
+.plant-group-head {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
 .flight {
   margin-bottom: 8px;
   padding: 6px;

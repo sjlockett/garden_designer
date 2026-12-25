@@ -191,6 +191,55 @@ export function hosta(detail: Detail = 0): BufferGeometry {
   return m.build()
 }
 
+/** One fern frond from `top` metres up, reaching out at `angle`. */
+export function frond(m: ModelBuilder, r: (min?: number, max?: number) => number, detail: Detail, top: number, angle: number, len: number, lift: number, droop: number, tone: Color): void {
+  const out = heading(angle)
+  const side = v(-out.z, 0, out.x)
+  const at = (t: number) => out.clone().multiplyScalar(0.05 + len * (t - 0.16 * t * t)).add(v(0, top + len * (lift * t - droop * t * t), 0))
+  if (detail === 2) {
+    // The whole frond as one tapering, arching leaf.
+    const shape = [0.05, 0.35, 0.7, 1]
+    m.surface(shape.map((t, i) => [-1, 0, 1].map((s) => at(t).addScaledVector(side, s * len * [0.07, 0.17, 0.13, 0.01][i]).add(v(0, s === 0 ? 0.04 : 0, 0)))), (_, j) => shade(tone, j === 1 ? 0.02 : -0.02), UP, 0.4)
+    return
+  }
+  const SPINE = [9, 4, 1][detail]
+  const spine = Array.from({ length: SPINE + 1 }, (_, i) => at(i / SPINE))
+  m.tube(spine, spine.map((_, i) => 0.014 * (1 - i / SPINE) + 0.002), detail === 0 ? 5 : 3, (i) => mix('#6b4a2c', '#8aa04e', (i / SPINE) * 2.2))
+  const PAIRS = [30, 20, 1][detail]
+  for (let k = 0; k < PAIRS; k++) {
+    const t = 0.09 + 0.9 * (k / (PAIRS - 1))
+    const p = at(t)
+    const along = at(Math.min(1, t + 0.02)).sub(at(t - 0.02)).normalize()
+    const reach = 0.36 * (len / 1.7) * Math.min(1, 0.4 + 3.2 * (t - 0.09)) * (1 - t ** 2.6) + 0.015
+    for (const s of [-1, 1]) {
+      const dir = side.clone().multiplyScalar(s).addScaledVector(along, 0.35).add(v(0, -0.12, 0)).normalize()
+      const n = dir.clone().cross(along).normalize()
+      if (n.y < 0) n.negate()
+      n.lerp(UP, 0.4).normalize()
+      const c = shade(tone, r(-0.02, 0.02) + 0.05 * t)
+      // The leaflet: saw-toothed on both sides, tapering, and hanging a little.
+      const TEETH = 4
+      const point = (u: number) => p.clone().addScaledVector(dir, reach * u).add(v(0, -0.22 * reach * u * u, 0))
+      if (detail === 1) {
+        const w = 0.036 * (len / 1.7) * (0.6 + 0.4 * (1 - t))
+        m.triangle(p.clone().addScaledVector(along, w), p.clone().addScaledVector(along, -w), point(1), n, shade(c, -0.02), shade(c, 0.05))
+        continue
+      }
+      for (let q = 0; q < TEETH; q++) {
+        const [a, b] = [point(q / TEETH), point((q + 1) / TEETH)]
+        const w = 0.031 * (len / 1.7) * (1 - (q / TEETH) ** 1.5) * (0.6 + 0.4 * (1 - t))
+        // Each tooth widens from the midrib and points at the leaflet's tip; the next one starts under it.
+        const deep = a.clone().lerp(b, 0.55)
+        for (const e of [-1, 1]) {
+          const edge = deep.clone().addScaledVector(along, e * w)
+          m.triangle(a, b, edge, n, shade(c, -0.03), shade(c, 0.04))
+          m.triangle(edge, b, b.clone().addScaledVector(along, e * w * 0.72).addScaledVector(dir, reach * 0.05), n, shade(c, 0.01), shade(c, 0.06))
+        }
+      }
+    }
+  }
+}
+
 /** Soft tree fern (Dicksonia antarctica): a fibrous brown trunk with a crown of long, arching fronds. About 2.6 m tall. */
 export function treeFern(detail: Detail = 0): BufferGeometry {
   const m = new ModelBuilder()
@@ -211,56 +260,10 @@ export function treeFern(detail: Detail = 0): BufferGeometry {
     m.triangle(p.clone().add(side), p.clone().sub(side), tip, out, mix('#5a3e2a', '#80593a', r()), mix('#a37a50', '#b98f62', r()))
   }
 
-  const frond = (angle: number, len: number, lift: number, droop: number, tone: Color) => {
-    const out = heading(angle)
-    const side = v(-out.z, 0, out.x)
-    const at = (t: number) => out.clone().multiplyScalar(0.05 + len * (t - 0.16 * t * t)).add(v(0, TOP + len * (lift * t - droop * t * t), 0))
-    if (detail === 2) {
-      // The whole frond as one tapering, arching leaf.
-      const shape = [0.05, 0.35, 0.7, 1]
-      m.surface(shape.map((t, i) => [-1, 0, 1].map((s) => at(t).addScaledVector(side, s * len * [0.07, 0.17, 0.13, 0.01][i]).add(v(0, s === 0 ? 0.04 : 0, 0)))), (_, j) => shade(tone, j === 1 ? 0.02 : -0.02), UP, 0.4)
-      return
-    }
-    const SPINE = [9, 4, 1][detail]
-    const spine = Array.from({ length: SPINE + 1 }, (_, i) => at(i / SPINE))
-    m.tube(spine, spine.map((_, i) => 0.014 * (1 - i / SPINE) + 0.002), detail === 0 ? 5 : 3, (i) => mix('#6b4a2c', '#8aa04e', (i / SPINE) * 2.2))
-    const PAIRS = [30, 20, 1][detail]
-    for (let k = 0; k < PAIRS; k++) {
-      const t = 0.09 + 0.9 * (k / (PAIRS - 1))
-      const p = at(t)
-      const along = at(Math.min(1, t + 0.02)).sub(at(t - 0.02)).normalize()
-      const reach = 0.36 * (len / 1.7) * Math.min(1, 0.4 + 3.2 * (t - 0.09)) * (1 - t ** 2.6) + 0.015
-      for (const s of [-1, 1]) {
-        const dir = side.clone().multiplyScalar(s).addScaledVector(along, 0.35).add(v(0, -0.12, 0)).normalize()
-        const n = dir.clone().cross(along).normalize()
-        if (n.y < 0) n.negate()
-        n.lerp(UP, 0.4).normalize()
-        const c = shade(tone, r(-0.02, 0.02) + 0.05 * t)
-        // The leaflet: saw-toothed on both sides, tapering, and hanging a little.
-        const TEETH = 4
-        const point = (u: number) => p.clone().addScaledVector(dir, reach * u).add(v(0, -0.22 * reach * u * u, 0))
-        if (detail === 1) {
-          const w = 0.036 * (len / 1.7) * (0.6 + 0.4 * (1 - t))
-          m.triangle(p.clone().addScaledVector(along, w), p.clone().addScaledVector(along, -w), point(1), n, shade(c, -0.02), shade(c, 0.05))
-          continue
-        }
-        for (let q = 0; q < TEETH; q++) {
-          const [a, b] = [point(q / TEETH), point((q + 1) / TEETH)]
-          const w = 0.031 * (len / 1.7) * (1 - (q / TEETH) ** 1.5) * (0.6 + 0.4 * (1 - t))
-          // Each tooth widens from the midrib and points at the leaflet's tip; the next one starts under it.
-          const deep = a.clone().lerp(b, 0.55)
-          for (const e of [-1, 1]) {
-            const edge = deep.clone().addScaledVector(along, e * w)
-            m.triangle(a, b, edge, n, shade(c, -0.03), shade(c, 0.04))
-            m.triangle(edge, b, b.clone().addScaledVector(along, e * w * 0.72).addScaledVector(dir, reach * 0.05), n, shade(c, 0.01), shade(c, 0.06))
-          }
-        }
-      }
-    }
-  }
+  const grow = (angle: number, len: number, lift: number, droop: number, tone: Color) => frond(m, r, detail, TOP, angle, len, lift, droop, tone)
   const [OUTER, INNER] = detail === 2 ? [10, 7] : [15, 11]
-  for (let i = 0; i < OUTER; i++) frond((i / OUTER) * Math.PI * 2 + r(-0.1, 0.1), r(1.5, 1.75), 0.42, 0.78, mix('#3f7d34', '#54913d', r()))
-  for (let i = 0; i < INNER; i++) frond((i / INNER) * Math.PI * 2 + 0.3 + r(-0.1, 0.1), r(1.25, 1.5), 0.85, 0.85, mix('#4a8a35', '#649f41', r()))
+  for (let i = 0; i < OUTER; i++) grow((i / OUTER) * Math.PI * 2 + r(-0.1, 0.1), r(1.5, 1.75), 0.42, 0.78, mix('#3f7d34', '#54913d', r()))
+  for (let i = 0; i < INNER; i++) grow((i / INNER) * Math.PI * 2 + 0.3 + r(-0.1, 0.1), r(1.25, 1.5), 0.85, 0.85, mix('#4a8a35', '#649f41', r()))
   // New fronds, still curled up.
   for (let i = 0; i < [5, 0, 0][detail]; i++) {
     const out = heading(i * 1.26 + 0.6)

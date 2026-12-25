@@ -135,7 +135,7 @@ export function stressDesign(): Design {
     if (Math.abs(x) < LANE || Math.hypot(x, z - startZ) < START_CLEAR || blocked(x, z)) continue
     n++
     const form = PLANT_FORMS_CYCLE[(n - 1) % PLANT_FORMS_CYCLE.length]
-    const species = SPECIES_IDS.filter((s) => SPECIES[s].form === form)
+    const species = form === 'grass' ? [] : SPECIES_IDS.filter((s) => SPECIES[s].form === form)
     const plant = newPlant(`p${n}`, n, { x, z }, form)
     // Every real plant takes its turn; the grasses stay generic.
     objects.push({ ...plant, ...(species.length > 0 ? { species: species[Math.floor(n / 4) % species.length] } : {}), height, spread })

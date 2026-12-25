@@ -9,11 +9,11 @@ afterEach(cleanup)
 beforeEach(() => usePlotStore.setState(initialPlotState()))
 
 describe('CataloguePanel', () => {
-  it('shows four groups with 8, 5, 4 and 3 buttons', () => {
+  it('shows four groups with 4, 5, 4 and 3 buttons', () => {
     render(<CataloguePanel />)
     const groups = screen.getAllByRole('group')
-    expect(groups.map((g) => g.querySelectorAll('button').length)).toEqual([8, 5, 4, 3])
-    expect(screen.getByRole('heading', { name: 'Plants' })).toBeTruthy()
+    expect(groups.map((g) => g.querySelectorAll('button').length)).toEqual([4, 5, 4, 3])
+    expect(screen.getByRole('heading', { name: 'Simple plants' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Furniture' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Structures' })).toBeTruthy()
   })

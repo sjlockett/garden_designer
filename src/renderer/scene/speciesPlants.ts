@@ -1,9 +1,9 @@
-import { Color, Frustum, Group, InstancedMesh, Matrix4, Object3D, Sphere, Vector3, type Camera } from 'three'
+import { BufferGeometry, Color, Frustum, Group, InstancedMesh, Matrix4, Object3D, Sphere, Vector3, type Camera } from 'three'
 import type { SpeciesId } from '../objects/types'
 import { growCapacity, lightnessVariation, type Vec3 } from './objectInstances'
 import { chooseDetail, type Seen } from './plantDetail'
 import { plantMaterial, type Detail } from './plantModels/builder'
-import { MODELS, plantGeometry, triangles } from './plantModels'
+import { isMade, MODELS, plantGeometry, triangles } from './plantModels'
 
 export type PlantState = 'normal' | 'selected' | 'flagged' | 'invalid'
 /** A real plant as it stands: `base` is the point on the ground under it. */
@@ -16,6 +16,10 @@ type Entry = { species: SpeciesId; matrix: Matrix4; sphere: Sphere; colour: Colo
 type Kind = { entries: Entry[]; meshes: InstancedMesh[]; capacity: number; cost: [number, number]; stale: boolean }
 
 const DETAILS: Detail[] = [0, 1, 2]
+/** What a model that isn't made yet is taken to cost. */
+const GUESS: [number, number] = [20_000, 5_000]
+/** Stands in until a model is needed. */
+const nothing = new BufferGeometry()
 const scratch = new Object3D()
 
 function describe(p: StandingPlant, detail: Detail): Entry {
@@ -97,7 +101,20 @@ export class SpeciesPlants {
       const px = !this.frustum.intersectsSphere(e.sphere) ? 0 : flat ? size : size / Math.max(0.1, this.eye.distanceTo(e.sphere.center) - e.sphere.radius * 0.5)
       return { px, cost: this.kindOf(e.species).cost, was: e.detail }
     })
-    chooseDetail(seen).forEach((detail, i) => {
+    // A full model takes some tens of milliseconds to make, so make one a frame: until its turn, a plant is drawn more lightly.
+    let made = false
+    const ready = (species: SpeciesId, detail: Detail): Detail => {
+      if (detail === 2 || isMade(species, detail)) return detail
+      if (made) {
+        this.changed = true
+        return ready(species, detail === 0 && isMade(species, 1) ? 1 : 2)
+      }
+      made = true
+      this.kindOf(species).cost[detail] = triangles(plantGeometry(species, detail))
+      return detail
+    }
+    chooseDetail(seen).forEach((wanted, i) => {
+      const detail = ready(all[i].species, wanted)
       if (all[i].detail === detail) return
       all[i].detail = detail
       this.kindOf(all[i].species).stale = true
@@ -121,8 +138,8 @@ export class SpeciesPlants {
   private kindOf(species: SpeciesId): Kind {
     let kind = this.kinds.get(species)
     if (kind === undefined) {
-      const cost: [number, number] = [triangles(plantGeometry(species, 0)), triangles(plantGeometry(species, 1))]
-      const meshes = DETAILS.map((d) => new InstancedMesh(plantGeometry(species, d), this.material, 0))
+      const cost = GUESS.map((g, d) => (isMade(species, d as Detail) ? triangles(plantGeometry(species, d as Detail)) : g)) as [number, number]
+      const meshes = DETAILS.map(() => new InstancedMesh<BufferGeometry>(nothing, this.material, 0))
       kind = { entries: [], meshes, capacity: 0, cost, stale: true }
       this.kinds.set(species, kind)
     }
@@ -148,6 +165,7 @@ export class SpeciesPlants {
   }
 
   private write(kind: Kind): void {
+    const species = kind.entries[0]?.species
     kind.stale = false
     const next = [0, 0, 0]
     for (const e of kind.entries) {
@@ -159,7 +177,8 @@ export class SpeciesPlants {
     kind.meshes.forEach((mesh, d) => {
       mesh.count = next[d]
       mesh.visible = next[d] > 0
-      if (next[d] === 0) return
+      if (next[d] === 0 || species === undefined) return
+      mesh.geometry = plantGeometry(species, d as Detail)
       mesh.instanceMatrix.needsUpdate = true
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true
     })

@@ -22,6 +22,7 @@ test.afterAll(async () => closeApp(app))
 
 test('a real plant can be placed, picked by its crown or its foot, dragged and undone', async () => {
   await page.getByRole('tab', { name: 'Objects' }).click()
+  await page.getByTestId('plant-search').fill('dicksonia')
   await page.getByTestId('place-tree-fern').click()
   const ground = await at(0, -0.15, 0)
   await page.mouse.move(ground.x, ground.y)

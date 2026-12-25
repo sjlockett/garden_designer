@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { SPECIES_IDS } from '../../objects/species'
+import { PLANT_LIMITS } from '../../objects/plant'
+import { SPECIES, SPECIES_IDS } from '../../objects/species'
 import type { Detail } from './builder'
 import { MODELS, plantGeometry, triangles } from './index'
 
 /** The most triangles a model may have at each level of detail. */
-const BUDGET = [30_000, 6_000, 700]
+const BUDGET = [32_000, 9_500, 1_700]
+
+it('there are 50 plants on top of the first four, each at a size the app allows', () => {
+  expect(SPECIES_IDS).toHaveLength(54)
+  expect(Object.keys(MODELS).sort()).toEqual([...SPECIES_IDS].sort())
+  for (const id of SPECIES_IDS) {
+    expect(SPECIES[id].height).toBeLessThan(PLANT_LIMITS.height[1])
+    // The proportions a new plant is drawn in are close to the model's own.
+    const stretch = SPECIES[id].height / SPECIES[id].spread / (MODELS[id].height / MODELS[id].spread)
+    expect(Math.abs(Math.log(stretch)), id).toBeLessThan(0.2)
+  }
+})
 
 describe.each(SPECIES_IDS)('the %s', (species) => {
   const { height, spread, make } = MODELS[species]

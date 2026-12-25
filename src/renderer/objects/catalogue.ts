@@ -5,8 +5,9 @@ import { newPlant, PLANT_FORMS } from './plant'
 import { SPECIES, SPECIES_IDS } from './species'
 import type { CatalogueId, GardenObject, ItemType, PlantForm, SpeciesId } from './types'
 
+/** The panel's plain buttons. The real plants have their own list (see `species.ts`). */
 export const CATALOGUE: { group: 'Plants' | 'Furniture' | 'Structures' | 'Water'; ids: CatalogueId[] }[] = [
-  { group: 'Plants', ids: ['tree', 'shrub', 'perennial', 'grass', ...SPECIES_IDS] },
+  { group: 'Plants', ids: ['tree', 'shrub', 'perennial', 'grass'] },
   { group: 'Furniture', ids: ['bench', 'table', 'chair', 'lounger', 'parasol'] },
   { group: 'Structures', ids: ['shed', 'greenhouse', 'summerhouse', 'pergola'] },
   { group: 'Water', ids: ['reeds', 'lily'] },
@@ -37,7 +38,7 @@ export function sizeLabel(id: CatalogueId): string {
   const plant = plantSpec(id)
   if (plant !== null) {
     const { height, spread } = plant
-    return `${formatLength(height)} tall, ${formatLength(spread)} across`
+    return `${isSpecies(id) ? `${SPECIES[id].latin} · ` : ''}${formatLength(height)} tall, ${formatLength(spread)} across`
   }
   const { size, round } = ITEM_SPECS[id as ItemType]
   if (round) return `${formatLength(size.width)} across`
@@ -51,7 +52,7 @@ const DRAG_PREFIX = 'application/x-garden-'
 export const catalogueDragType = (id: CatalogueId): string => `${DRAG_PREFIX}${id}`
 
 export function catalogueIdFromTypes(types: readonly string[]): CatalogueId | null {
-  const all = CATALOGUE.flatMap((g) => g.ids)
+  const all = [...CATALOGUE.flatMap((g) => g.ids), ...SPECIES_IDS]
   for (const t of types) {
     const id = all.find((i) => t === catalogueDragType(i))
     if (id !== undefined) return id

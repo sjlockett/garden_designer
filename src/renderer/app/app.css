@@ -251,6 +251,21 @@ input.invalid {
   border-color: #fff;
 }
 
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+  accent-color: #3f6b2c;
+}
+
 .row input {
   width: 100%;
 }

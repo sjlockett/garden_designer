@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { DrawError } from '../plot/draw'
 import { edgeLengths, polygonArea } from '../plot/geometry'
 import type { TerraceError } from '../terrain/terraces'
+import { LightPanel } from './LightPanel'
 import { usePlotStore, type GroundType } from '../state/plotStore'
 import { formatArea, parseLength } from '../units/units'
 import { LengthInput } from './LengthInput'
@@ -149,6 +150,7 @@ export function PlotPanel() {
           </section>
 
           <RectangleForm />
+          <LightPanel />
         </>
       )}
     </>

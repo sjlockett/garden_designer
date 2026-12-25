@@ -52,7 +52,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 - Visual style: clean low-poly / stylised for now
 - Irregular plot shapes **and slopes are required in the MVP**
 - Plants: generic types sized by height/spread are fine for now
-- Sun position/shade: nice-to-have, stays in Phase 2
+- Sun position/shade: nice-to-have, stays in Phase 2 (simplified on 2026-12-25: pick the light's angle; no dates or location)
 - House shown in the scene: **MVP**
 - Output: visual design only (no exports, shopping lists or costs)
 - Ponds: **added to the MVP**
@@ -80,7 +80,7 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
 
 ### Phase 2
 - Curved edges for beds, paths, ponds and the boundary
-- Sun position by **location, date and time**, with real shadows (shows where shade falls)
+- ~~Sun position by location, date and time~~ Simplified on 2026-12-25 to picking the light's direction and height (done)
 - Plant growth slider: "planting day" vs "in 5 years" sizes
 - Seasonal look (spring/summer/autumn/winter foliage)
 
@@ -266,6 +266,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - **When the design's shape changes:** raise `FILE_VERSION` in `project/format.ts`, add a migration for older files, and extend the checks there. New fields are dropped on opening until they are added.
   - End-to-end tests start the app with their own data folder (`e2e/launch.ts`), so they never touch real gardens. New ones: `e2e/files.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-save-load-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m8-save-load.md`.
   - Known limits: double-clicking a `.garden` file doesn't open it. A file changed by another program while it is open is overwritten on save. Undo history isn't saved.
+- **Phase 2, light angle done (2026-12-25):** the Plot tab has a Light section with two sliders, direction (clockwise from the top of the top view) and height (10–90°). The shadows follow. The app remembers the setting; it isn't part of a garden's file or undo. End-to-end test: `e2e/light.spec.ts`.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---

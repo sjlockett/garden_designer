@@ -6,6 +6,7 @@ import { LinesMesh } from './LinesMesh'
 import { PondHandles } from './PondHandles'
 import { PondsMesh } from './PondsMesh'
 import { isDrawing, usePlotStore } from '../state/plotStore'
+import { lightPosition, useLightStore } from '../state/lightStore'
 import { AreaHandles } from './AreaHandles'
 import { AreasMesh } from './AreasMesh'
 import { CameraRig } from './CameraRig'
@@ -45,6 +46,24 @@ function Objects() {
   )
 }
 
+/** The light from above and its shadows, from where the Plot tab's sliders put it. */
+function MainLight() {
+  const light = useLightStore()
+  return (
+    <directionalLight
+      position={lightPosition(light)}
+      intensity={2}
+      castShadow
+      shadow-normalBias={0.02}
+      shadow-mapSize={[2048, 2048]}
+      shadow-camera-left={-30}
+      shadow-camera-right={30}
+      shadow-camera-top={30}
+      shadow-camera-bottom={-30}
+    />
+  )
+}
+
 export function GardenScene() {
   const mode = usePlotStore((s) => s.mode)
   const view = usePlotStore((s) => s.view)
@@ -54,17 +73,7 @@ export function GardenScene() {
       <color attach="background" args={['#a9cfe8']} />
       <fog attach="fog" args={['#a9cfe8', 60, 160]} />
       <hemisphereLight args={['#dfefff', '#4a6b3a', 0.6]} />
-      <directionalLight
-        position={[15, 25, 10]}
-        intensity={2}
-        castShadow
-        shadow-normalBias={0.02}
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
-      />
+      <MainLight />
 
       <TerrainGround />
       <WallsAndSteps />

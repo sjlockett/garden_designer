@@ -8,6 +8,7 @@ import type { Design } from '../terrain/types'
 import { newPond } from '../ponds/ponds'
 import { newItem, POLE_SIZE } from './items'
 import { newPlant } from './plant'
+import { SPECIES, SPECIES_IDS } from './species'
 import type { GardenObject, Item, ItemType, PlantForm } from './types'
 
 const WIDTH = 40
@@ -133,7 +134,11 @@ export function stressDesign(): Design {
     const spread = 0.3 + rand() * 1.7
     if (Math.abs(x) < LANE || Math.hypot(x, z - startZ) < START_CLEAR || blocked(x, z)) continue
     n++
-    objects.push({ ...newPlant(`p${n}`, n, { x, z }, PLANT_FORMS_CYCLE[(n - 1) % PLANT_FORMS_CYCLE.length]), height, spread })
+    const form = PLANT_FORMS_CYCLE[(n - 1) % PLANT_FORMS_CYCLE.length]
+    const species = form === 'grass' ? [] : SPECIES_IDS.filter((s) => SPECIES[s].form === form)
+    const plant = newPlant(`p${n}`, n, { x, z }, form)
+    // Every real plant takes its turn; the grasses stay generic.
+    objects.push({ ...plant, ...(species.length > 0 ? { species: species[Math.floor(n / 4) % species.length] } : {}), height, spread })
   }
 
   return {

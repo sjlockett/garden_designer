@@ -1,6 +1,7 @@
 import type { Area } from '../areas/types'
 import type { Line } from '../lines/types'
-import type { GardenObject, ItemType, PlantForm } from '../objects/types'
+import { SPECIES, SPECIES_IDS } from '../objects/species'
+import type { GardenObject, ItemType, PlantForm, SpeciesId } from '../objects/types'
 import type { Pond } from '../ponds/types'
 import type { Design, GroundType, House, Opening, StepFlight, Terrace } from '../terrain/types'
 import { openingsError } from '../house/house'
@@ -8,8 +9,11 @@ import { validPoints } from '../lines/lines'
 import { isSimplePolygon, type Point } from '../plot/geometry'
 
 const FORMAT = 'garden-designer'
-/** Raise this when the design’s shape changes, and upgrade files of the version before in `parseDesign`. */
-export const FILE_VERSION = 1
+/**
+ * Version 2 added real plants (`species`); version 1 files read the same without it.
+ * Raise this when the design’s shape changes, and upgrade files of the version before in `parseDesign`.
+ */
+export const FILE_VERSION = 2
 
 export type ParsedDesign = { ok: true; design: Design } | { ok: false; reason: 'newer' | 'damaged' }
 
@@ -81,6 +85,7 @@ function outline(v: unknown): Point[] {
 
 // Records, so that a type added to the design must be added here too.
 const GROUND: Record<GroundType, true> = { lawn: true, gravel: true, soil: true, paving: true }
+const SPECIES_KNOWN = Object.fromEntries(SPECIES_IDS.map((s) => [s, true])) as Record<SpeciesId, true>
 const FORMS: Record<PlantForm, true> = { tree: true, shrub: true, perennial: true, grass: true, reeds: true, lily: true }
 const ITEMS: Record<ItemType, true> = { bench: true, table: true, chair: true, lounger: true, parasol: true, shed: true, greenhouse: true, summerhouse: true, pergola: true }
 const AREAS: Record<Area['type'], true> = { 'raised-bed': true, border: true, path: true, gravel: true, decking: true }
@@ -157,6 +162,11 @@ function readLine(f: Fields): Line {
 
 function readObject(f: Fields): GardenObject {
   const base = { id: id(f['id']), name: text(f['name']), position: point(record(f['position'])), height: size(f['height']) }
-  if (oneOf(f['kind'], { plant: true, item: true }) === 'plant') return { ...base, kind: 'plant', form: oneOf(f['form'], FORMS), spread: size(f['spread']) }
+  if (oneOf(f['kind'], { plant: true, item: true }) === 'plant') {
+    const spread = size(f['spread'])
+    if (f['species'] === undefined) return { ...base, kind: 'plant', form: oneOf(f['form'], FORMS), spread }
+    const species = oneOf(f['species'], SPECIES_KNOWN)
+    return { ...base, kind: 'plant', form: SPECIES[species].form, species, spread }
+  }
   return { ...base, kind: 'item', type: oneOf(f['type'], ITEMS), rotation: num(f['rotation']), width: size(f['width']), depth: size(f['depth']) }
 }

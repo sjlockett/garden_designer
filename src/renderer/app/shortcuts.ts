@@ -29,6 +29,7 @@ export function handleShortcut(e: KeyboardEvent, s: PlotStore): boolean {
     else if (s.selectedAreaId !== null) s.deleteArea(s.selectedAreaId)
     else if (s.selectedLineId !== null) s.deleteLine(s.selectedLineId)
     else if (s.selectedPondId !== null) s.deletePond(s.selectedPondId)
+    else if (s.selectedOpeningId !== null) s.removeOpening(s.selectedOpeningId)
     else return false
     return true
   }
@@ -44,7 +45,7 @@ export function handleShortcut(e: KeyboardEvent, s: PlotStore): boolean {
       else s.stopMeasure()
       return true
     }
-    if (s.selectedObjectId === null && s.selectedAreaId === null && s.selectedLineId === null && s.selectedPondId === null && s.selectedTerraceId === null) return false
+    if (s.selectedObjectId === null && s.selectedAreaId === null && s.selectedLineId === null && s.selectedPondId === null && s.selectedTerraceId === null && s.selectedOpeningId === null) return false
     s.selectTerrace(null) // clears every selection
     return true
   }

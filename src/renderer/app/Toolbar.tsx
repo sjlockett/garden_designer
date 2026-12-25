@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { isDrawing, usePlotStore } from '../state/plotStore'
+import { runCommand } from '../project/project'
 import { isTypingTarget } from './keys'
 import { handleShortcut } from './shortcuts'
 
@@ -49,6 +50,15 @@ export function Toolbar({ version }: { version: string }) {
     <header className="toolbar" inert={view === 'walk'}>
       <span className="brand">Garden Designer</span>
       {version && <span className="version">v{version}</span>}
+
+      <div className="toolbar-group">
+        <button type="button" data-testid="open" title="Open a garden (Ctrl+O)" onClick={() => void runCommand({ type: 'open' })}>
+          Open
+        </button>
+        <button type="button" data-testid="save" title="Save this garden (Ctrl+S)" onClick={() => void runCommand({ type: 'save' })}>
+          Save
+        </button>
+      </div>
 
       <div className="toolbar-group">
         <button

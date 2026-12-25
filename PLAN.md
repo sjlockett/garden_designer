@@ -145,10 +145,8 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - Deferred polish from review:
     - The close target and corner markers are small on large plots.
     - The 3D view re-centres on the origin when you leave top view.
-    - "Apply rectangle" has no confirmation.
     - Space on the focused "Cancel drawing" button cancels drawing.
     - Very large plots (over about 100 m) are not supported.
-    - Top view doesn't re-fit when the window is resized.
 - **Milestone 2 done (2026-12-07):**
   - Sloped existing ground (height at the house and a fall towards the back), measured from the back door.
   - Draw terraces (patio, lawn, gravel and so on) by clicking corners, and drag their corners to reshape them. Edit height, surface and edge lengths exactly.
@@ -257,6 +255,17 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
   - The side panel gains m² for areas, ponds and terraces, total length for lines, and approximate litres for ponds.
   - End-to-end tests: `e2e/measure.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-measure-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m7-measure.md`.
   - Known limits: no measuring in walk mode, and no angles or heights up walls. Gaps for a plant look straight out from its middle, so they miss things to one side. The tape can catch a corner hidden behind something.
+- **Milestone 8 done (2026-12-24): save/load and polish. This completes the first full version.**
+  - Garden files: New, Open, Save and Save As, from the File menu or the keyboard, with Open and Save in the toolbar. The app starts with the last garden, and the File menu lists the last eight.
+  - The title bar marks unsaved changes. New, Open and closing ask first. Undoing back to the saved version counts as saved.
+  - Safety copies go to the app's data folder 5 seconds after the last edit, and at least every 2 minutes. Five are kept per garden. After a crash the next start offers the newest. File > Show Safety Copies opens the folder.
+  - A save replaces the file in one step, so a failed save leaves the old one whole. Damaged files, and files from a newer version, are refused.
+  - F1 lists the keyboard shortcuts. The built-in menu, with its Reload command, is gone.
+  - "Apply rectangle" asks before replacing a plot that isn't a plain rectangle. The views now follow the window's size, and the top view keeps the garden in view.
+  - Only one copy of the app runs at a time. A second start brings the first to the front.
+  - **When the design's shape changes:** raise `FILE_VERSION` in `project/format.ts`, add a migration for older files, and extend the checks there. New fields are dropped on opening until they are added.
+  - End-to-end tests start the app with their own data folder (`e2e/launch.ts`), so they never touch real gardens. New ones: `e2e/files.spec.ts`. Design: `docs/superpowers/specs/2026-12-24-save-load-design.md`. Plan: `docs/superpowers/plans/2026-12-24-m8-save-load.md`.
+  - Known limits: double-clicking a `.garden` file doesn't open it. A file changed by another program while it is open is overwritten on save. Undo history isn't saved.
 - **Known issue: Windows Smart App Control.** It is switched on on the development PC and blocks unsigned programs, so the packaged `.exe` and installer cannot run there. Development builds (`npm run dev`) are unaffected. Options are covered in section 7.
 
 ---
@@ -264,7 +273,7 @@ At the end of each milestone I'll run the tests and launch the app so you can ch
 ## 7. Open decisions
 
 Decisions so far are recorded in section 4. To confirm before the milestone that needs them:
-- **Running the installed app under Smart App Control** (before M8):
+- **Running the installed app under Smart App Control.** Decided on 2026-12-24: option 3 for now. The options were:
   - Option 1: buy a code-signing certificate, or use Azure Trusted Signing (a monthly fee), and sign the installer.
   - Option 2: switch Smart App Control off. It cannot be switched back on without reinstalling Windows.
   - Option 3: keep running the app through `npm run dev` / `npm run preview` on this PC.

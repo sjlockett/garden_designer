@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawError, type DrawState } from '../plot/draw'
-import { bounds, EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
+import { isUprightRectangle, bounds, EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
 import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
 import type { CatalogueId, GardenObject, Item, Plant } from '../objects/types'
@@ -82,7 +82,7 @@ export type PlotData = {
   /** The last refusal message for the panel; cleared by the next successful design edit. */
   notice: string | null
   /** A new boundary waiting for confirmation because it would remove terraces, areas, ponds, lines or objects (by name). */
-  pendingBoundary: { boundary: Point[]; removes: string[] } | null
+  pendingBoundary: { boundary: Point[]; removes: string[]; replaces: boolean } | null
   /** Undo and redo snapshots of the design. */
   history: History
   /** True while a handle drag is in progress; undo and redo wait for it to finish. */
@@ -276,7 +276,7 @@ export function designOf(s: PlotData): Design {
   return { boundary: s.boundary, groundType: s.groundType, existing: s.existing, terraces: s.terraces, house: s.house, areas: s.areas, ponds: s.ponds, lines: s.lines, objects: s.objects }
 }
 
-const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'ponds', 'lines', 'objects'] as const satisfies readonly (keyof Design)[]
+export const DESIGN_KEYS = ['boundary', 'groundType', 'existing', 'terraces', 'house', 'areas', 'ponds', 'lines', 'objects'] as const satisfies readonly (keyof Design)[]
 
 const TERRAIN_KEYS = DESIGN_KEYS.filter((k) => k !== 'areas' && k !== 'ponds' && k !== 'lines' && k !== 'objects')
 
@@ -361,7 +361,9 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     const change = !changes ? null : changesDesign(s, patch, TERRAIN_KEYS) ? 'terrain' : 'areas' in patch && s.ponds.length > 0 ? 'areas' : null
     const notice = change === null ? null : inTheWayNotice(designOf(s), designOf({ ...s, ...patch }), change)
     // A measurement of the old design would be wrong.
-    set({ ...(changes && s.tape.length > 0 ? { tape: [] } : {}), ...patch, history, notice })
+    // Nothing changed: keep the very same design objects, so that the design still counts as saved.
+    const same = changes ? {} : designOf(s)
+    set({ ...(changes && s.tape.length > 0 ? { tape: [] } : {}), ...patch, ...same, history, notice })
   }
 
   /** Restore a design from history in a clean select mode, dropping a selection whose target vanished. */
@@ -397,10 +399,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const strandedNames = (boundary: Point[]): string[] => stranded(boundary).map((x) => x.name)
 
   /** Apply the boundary now, or park it for confirmation if it would strand anything. */
-  const proposeBoundary = (next: Point[]) => {
+  const proposeBoundary = (next: Point[], replaces = false) => {
     const removes = strandedNames(next)
-    if (removes.length === 0) applyBoundary(next)
-    else set({ pendingBoundary: { boundary: next, removes }, ...idle })
+    if (removes.length === 0 && !replaces) applyBoundary(next)
+    else set({ pendingBoundary: { boundary: next, removes, replaces }, ...idle })
   }
 
   /** The refusal notice for conflict `c` of `o`, naming the overlapped item's type for an item conflict. */
@@ -597,7 +599,8 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     ...initialPlotState(),
 
     setRectangle(width, length) {
-      if (width > 0 && length > 0) proposeBoundary(rectangle(width, length))
+      // One rectangle for another is easily put back; a drawn shape took work, so ask first.
+      if (width > 0 && length > 0) proposeBoundary(rectangle(width, length), !isUprightRectangle(get().boundary))
     },
 
     setEdgeLength(index, length) {

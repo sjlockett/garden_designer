@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { GardenScene } from '../scene/GardenScene'
+import { ProjectDialogs } from '../project/ProjectDialogs'
 import { usePlotStore } from '../state/plotStore'
 import { ConfirmBoundary } from './ConfirmBoundary'
 import { SidePanel } from './SidePanel'
@@ -41,6 +42,7 @@ export function App() {
         <SidePanel />
       </div>
       <ConfirmBoundary />
+      <ProjectDialogs />
     </div>
   )
 }

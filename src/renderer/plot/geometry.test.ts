@@ -13,8 +13,7 @@ import {
   rectangle,
   setEdgeLength,
   snapPoint,
-  type Point
-} from './geometry'
+  type Point, isUprightRectangle } from './geometry'
 
 const p = (x: number, z: number): Point => ({ x, z })
 
@@ -201,4 +200,12 @@ describe('containment, overlap and edge frames', () => {
     expect(polygonsOverlap(a, [p(0.5, 0.5), p(1, 0.5), p(1, 1)])).toBe(true)
     expect(polygonsOverlap(a, [p(1, -1), p(3, -1), p(3, 1), p(1, 1)])).toBe(true)
   })
+})
+
+it('isUprightRectangle knows a plain rectangle, wherever it is, from any other shape', () => {
+  const moved = rectangle(4, 6).map((p) => ({ x: p.x + 3, z: p.z - 1 }))
+  expect(isUprightRectangle(moved)).toBe(true)
+  const [a, b, c, d] = moved
+  expect(isUprightRectangle([a, b, { x: c.x + 0.5, z: c.z }, d])).toBe(false)
+  expect(isUprightRectangle([a, b, c, { x: 2, z: c.z }, d])).toBe(false)
 })

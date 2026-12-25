@@ -1,16 +1,17 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { closeApp, launchApp } from './launch'
 
 let app: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
-  app = await electron.launch({ args: ['.'] })
+  app = await launchApp()
   page = await app.firstWindow()
   await expect(page.locator('[data-testid="viewport"] canvas')).toBeVisible()
 })
 
 test.afterAll(async () => {
-  await app?.close()
+  await closeApp(app)
 })
 
 test('rectangle form sets the plot size', async () => {

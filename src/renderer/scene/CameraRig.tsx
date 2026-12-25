@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { MOUSE, type PerspectiveCamera as PerspectiveCameraImpl } from 'three'
+import { MOUSE, type OrthographicCamera as OrthographicCameraImpl, type PerspectiveCamera as PerspectiveCameraImpl } from 'three'
 import { useThree } from '@react-three/fiber'
 import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { usePlotStore } from '../state/plotStore'
+import { useProjectStore } from '../project/project'
 import { fitTopView } from './fit'
 import { WalkRig } from './WalkRig'
 
@@ -54,14 +55,25 @@ function OrbitRig() {
 /** Straight-down orthographic view, framed on the plot when entered. Left- or right-drag pans. */
 function TopRig() {
   const size = useThree((s) => s.size)
+  const camera = useRef<OrthographicCameraImpl>(null)
   // Fit once on entering top view; panning and zooming are the user's afterwards.
   const fit = useMemo(() => fitTopView(usePlotStore.getState().boundary, size.width, size.height), [])
   const { x, z } = fit.centre
+  const lastFit = useRef(fit.zoom)
+  // When the window changes size, keep the same part of the garden in view: scale the zoom as the fit would.
+  useLayoutEffect(() => {
+    const next = fitTopView(usePlotStore.getState().boundary, size.width, size.height).zoom
+    if (camera.current !== null && next !== lastFit.current) {
+      camera.current.zoom *= next / lastFit.current
+      camera.current.updateProjectionMatrix()
+    }
+    lastFit.current = next
+  }, [size.width, size.height])
 
   return (
     <>
       {/* 40 m up stays inside the fog start (60 m). The tiny z offset keeps "up" defined looking straight down: north (−z) at the top. */}
-      <OrthographicCamera makeDefault position={[x, 40, z + 0.001]} zoom={fit.zoom} near={0.1} far={500} />
+      <OrthographicCamera ref={camera} makeDefault position={[x, 40, z + 0.001]} zoom={fit.zoom} near={0.1} far={500} />
       <OrbitControls
         makeDefault
         target={[x, 0, z]}
@@ -75,6 +87,8 @@ function TopRig() {
 
 export function CameraRig() {
   const view = usePlotStore((s) => s.view)
+  // Another garden starts from the usual view of it, not wherever the last one was left.
+  const opened = useProjectStore((s) => s.opened)
   if (view === 'walk') return <WalkRig key="walk" />
-  return view === 'top' ? <TopRig key="top" /> : <OrbitRig key="orbit" />
+  return view === 'top' ? <TopRig key={`top-${opened}`} /> : <OrbitRig key={`orbit-${opened}`} />
 }

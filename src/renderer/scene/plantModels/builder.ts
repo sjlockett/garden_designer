@@ -1,5 +1,8 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, MeshStandardMaterial, ShaderChunk, Vector3 } from 'three'
 
+/** 0: close up. 1: the middle distance. 2: far away, where a plant is a few dozen pixels tall. */
+export type Detail = 0 | 1 | 2
+
 /** A small seeded generator (mulberry32), so a model is the same every time. */
 export function rng(seed: number): (min?: number, max?: number) => number {
   let a = seed

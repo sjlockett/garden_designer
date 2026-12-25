@@ -9,6 +9,7 @@ import { DrawingHelp } from './PlotPanel'
 import { CataloguePanel } from './CataloguePanel'
 import { sizeLabel } from '../objects/catalogue'
 import { ITEM_SPECS } from '../objects/items'
+import { SPECIES } from '../objects/species'
 import { isPondPlant, PLANT_FORMS } from '../objects/plant'
 
 const NOT_ACCEPTED = 'That value was not accepted'
@@ -151,6 +152,12 @@ function ObjectFields({ object }: { object: GardenObject }) {
         </>
       ) : (
         <>
+          {object.species !== undefined && (
+            <p className="field" data-testid="plant-latin">
+              Plant <em>{SPECIES[object.species].latin}</em>
+            </p>
+          )}
+          {object.species === undefined && (
           <label className="field">
             Form
             <select
@@ -165,6 +172,7 @@ function ObjectFields({ object }: { object: GardenObject }) {
               ))}
             </select>
           </label>
+          )}
           <label className="field">
             Height
             <LengthInput

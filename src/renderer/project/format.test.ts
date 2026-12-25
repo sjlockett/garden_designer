@@ -22,6 +22,7 @@ const full: Design = {
   ],
   objects: [
     { id: 'p1', name: 'Oak', kind: 'plant', form: 'tree', position: { x: 1, z: 1 }, height: 6, spread: 4 },
+    { id: 'p2', name: 'Fern', kind: 'plant', form: 'tree', species: 'tree-fern', position: { x: 2, z: 1 }, height: 2, spread: 3 },
     { id: 'i1', name: 'Shed', kind: 'item', type: 'shed', position: { x: -2, z: 1 }, rotation: 30, width: 2.4, depth: 1.8, height: 2.3 }
   ]
 }
@@ -45,8 +46,15 @@ describe('garden files', () => {
     expect(parseDesign(text)).toEqual({ ok: true, design: full })
   })
 
+  it('from version 1 still open', () => {
+    const old = { ...full, objects: full.objects.filter((o) => o.id !== 'p2') }
+    const text = serialiseDesign(old).replace('"version":2', '"version":1')
+    expect(text).toContain('"version":1')
+    expect(parseDesign(text)).toEqual({ ok: true, design: old })
+  })
+
   it('from a newer version say so, whatever is in them', () => {
-    expect(parseDesign(edited((f) => { f.version = 2; f.design = null }))).toEqual({ ok: false, reason: 'newer' })
+    expect(parseDesign(edited((f) => { f.version = 3; f.design = null }))).toEqual({ ok: false, reason: 'newer' })
   })
 
   it.each<[string, (f: any) => void]>([
@@ -55,8 +63,9 @@ describe('garden files', () => {
     ['a missing list', (f) => { delete f.design.ponds }],
     ['text for a number', (f) => { f.design.ponds[0].depth = '0.6' }],
     ['an absurd number', (f) => { f.design.objects[0].position.x = 1e300 }],
-    ['a size of nothing', (f) => { f.design.objects[1].width = 0 }],
-    ['an unknown type', (f) => { f.design.objects[1].type = 'toString' }],
+    ['a size of nothing', (f) => { f.design.objects[2].width = 0 }],
+    ['an unknown type', (f) => { f.design.objects[2].type = 'toString' }],
+    ['an unknown plant', (f) => { f.design.objects[1].species = 'triffid' }],
     ['a repeated id', (f) => { f.design.areas[1].id = 'a1' }],
     ['steps on an edge that is not there', (f) => { f.design.terraces[0].flights[0].edgeIndex = 4 }],
     ['a house on an edge that is not there', (f) => { f.design.house.edgeIndex = 9 }],

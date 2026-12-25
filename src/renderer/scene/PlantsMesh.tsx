@@ -24,6 +24,7 @@ import { useEdges, useGround } from './useDesign'
 const scratch = new Object3D()
 const colour = new Color()
 
+/** The generic plants. Real ones, with a species, are drawn by SpeciesMesh. */
 export function PlantsMesh({ onObjectPointerDown, override = null }: {
   onObjectPointerDown?: ObjectPointerDown
   /** Draw this plant at a drag preview position instead (red while the spot is invalid). */
@@ -35,7 +36,7 @@ export function PlantsMesh({ onObjectPointerDown, override = null }: {
   const view = usePlotStore((s) => s.view)
   const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
   const edges = useEdges()
-  const plants = useMemo(() => objects.filter((o): o is Plant => o.kind === 'plant'), [objects])
+  const plants = useMemo(() => objects.filter((o): o is Plant => o.kind === 'plant' && o.species === undefined), [objects])
   // Each mesh draws its own subset of the plants; every plant's instance index in a mesh is recorded in that mesh's map.
   const groups = useMemo(() => {
     const make = (list: Plant[]) => ({ list, indexOf: new Map(list.map((p, i) => [p.id, i])) })

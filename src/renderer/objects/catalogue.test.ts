@@ -3,15 +3,18 @@ import { CATALOGUE, catalogueDragType, catalogueIdFromTypes, catalogueIdOf, labe
 import type { CatalogueId } from './types'
 
 const P = { x: 1, z: 2 }
-const ALL: CatalogueId[] = ['tree', 'shrub', 'perennial', 'grass', 'bench', 'table', 'chair', 'lounger', 'parasol', 'shed', 'greenhouse', 'summerhouse', 'pergola', 'reeds', 'lily']
+const ALL: CatalogueId[] = ['tree', 'shrub', 'perennial', 'grass', 'silver-birch', 'tree-fern', 'lavender', 'hosta', 'bench', 'table', 'chair', 'lounger', 'parasol', 'shed', 'greenhouse', 'summerhouse', 'pergola', 'reeds', 'lily']
 
 describe('catalogue', () => {
-  it('CATALOGUE lists all 15 ids once, in order', () => {
+  it('CATALOGUE lists all 19 ids once, in order', () => {
     expect(CATALOGUE.map((g) => g.group)).toEqual(['Plants', 'Furniture', 'Structures', 'Water'])
     expect(CATALOGUE.flatMap((g) => g.ids)).toEqual(ALL)
   })
   it('newObjectFor makes a tree plant', () => {
     expect(newObjectFor('tree', 'p1', 1, P)).toEqual({ id: 'p1', name: 'Tree 1', kind: 'plant', form: 'tree', position: P, height: 5, spread: 3 })
+  })
+  it('newObjectFor makes a real plant at its usual size, following the rules of its form', () => {
+    expect(newObjectFor('tree-fern', 'p1', 3, P)).toEqual({ id: 'p1', name: 'Tree fern 3', kind: 'plant', form: 'tree', species: 'tree-fern', position: P, height: 2.2, spread: 3 })
   })
   it('newObjectFor makes a numbered pergola', () => {
     expect(newObjectFor('pergola', 'i1', 2, P)).toMatchObject({ kind: 'item', type: 'pergola', name: 'Pergola 2' })

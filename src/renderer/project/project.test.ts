@@ -156,7 +156,7 @@ describe('opening', () => {
   it('a damaged or newer file is refused and the garden stays', async () => {
     store.getState().loadDesign({ ...blank, boundary: rectangle(5, 5) })
     await send({ type: 'save' })
-    for (const text of ['{', big.replace('"version":1', '"version":9')]) {
+    for (const text of ['{', big.replace('"version":2', '"version":9')]) {
       api.open.mockResolvedValue({ ok: true, file: { name: 'Bad', text } })
       await send({ type: 'open' })
       expect(question()).toMatchObject({ kind: 'message', text: expect.stringContaining('“Bad”') })

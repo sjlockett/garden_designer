@@ -14,7 +14,7 @@ import { edgingWidth, newPond, POND_DEPTH_LIMITS } from '../ponds/ponds'
 import { movedPond, plantsIn, plantsLost, pondConflictMessage, pondConflicts, pondsOutside } from '../ponds/rules'
 import type { Pond } from '../ponds/types'
 import type { TapePoint } from '../measure/tape'
-import { catalogueIdOf, isPlantForm, labelOf, newObjectFor } from '../objects/catalogue'
+import { catalogueIdOf, isPlant, labelOf, newObjectFor } from '../objects/catalogue'
 import { PLANT_LIMITS } from '../objects/plant'
 import { ITEM_SPECS } from '../objects/items'
 import {
@@ -413,7 +413,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const makeObject = (id: CatalogueId, position: Point): GardenObject => {
     const { objects } = get()
     const ids = new Set(objects.map((o) => o.id))
-    const plant = isPlantForm(id)
+    const plant = isPlant(id)
     let objectId: string
     do objectId = plant ? `p${++plantCounter}` : `i${++itemCounter}`
     while (ids.has(objectId))

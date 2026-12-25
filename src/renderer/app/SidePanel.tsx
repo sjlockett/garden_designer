@@ -36,6 +36,7 @@ export function SidePanel() {
   const selectedAreaId = usePlotStore((s) => s.selectedAreaId)
   const selectedLineId = usePlotStore((s) => s.selectedLineId)
   const selectedPondId = usePlotStore((s) => s.selectedPondId)
+  const selectedOpeningId = usePlotStore((s) => s.selectedOpeningId)
   const selectedTerraceId = usePlotStore((s) => s.selectedTerraceId)
 
   // Starting a drawing shows the panel that explains it.
@@ -54,6 +55,10 @@ export function SidePanel() {
   useEffect(() => {
     if (selectedTerraceId !== null) setTab('ground')
   }, [selectedTerraceId])
+
+  useEffect(() => {
+    if (selectedOpeningId !== null) setTab('house')
+  }, [selectedOpeningId])
 
   const showTab = (next: Tab) => {
     if (next !== 'objects') usePlotStore.getState().stopPlacing()

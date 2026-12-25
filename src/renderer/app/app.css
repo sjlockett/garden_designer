@@ -321,6 +321,11 @@ input.invalid {
   border-radius: 6px;
 }
 
+.flight.selected {
+  border-color: #d9a400;
+  background: #fff9e3;
+}
+
 .flight-head {
   display: flex;
   justify-content: space-between;

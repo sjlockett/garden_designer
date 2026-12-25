@@ -475,19 +475,40 @@ describe('design state', () => {
       expect(store().house.openings.some((o) => o.id === 'win-1')).toBe(false)
     })
 
-    it('addWindow fills the first free gap and refuses when the wall is full', () => {
+    it('addOpening fills the first free gap and refuses when the wall is full', () => {
       store().removeOpening('win-1')
-      expect(store().addWindow()).toBe(true)
+      expect(store().addOpening('window')).toBe(true)
       const added = store().house.openings.find((o) => o.id.startsWith('w') && !o.id.startsWith('win'))!
       expect(added).toMatchObject({ kind: 'window', offset: 0, width: 1.2, height: 1.2, sill: 0.9 })
-      expect(store().addWindow()).toBe(true)
+      expect(store().addOpening('window')).toBe(true)
       expect(store().house.openings.length).toBeGreaterThan(3)
     })
 
-    it('addWindow returns false on a full wall', () => {
+    it('addOpening returns false on a full wall', () => {
       store().setHouse({ edgeIndex: 1 })
-      while (store().addWindow());
-      expect(store().addWindow()).toBe(false)
+      while (store().addOpening('window'));
+      expect(store().addOpening('window')).toBe(false)
+    })
+
+    it('a window can go above another opening, but not above the wall', () => {
+      expect(store().updateOpening('win-1', { offset: 4.4, sill: 3.4 })).toBe(true)
+      expect(store().updateOpening('win-1', { sill: 4.5 })).toBe(false)
+      expect(store().notice).toBe('That would reach above the top of the wall.')
+      expect(store().setHouse({ height: 4 })).toBe(false)
+      expect(store().notice).toBe('The door and windows would not fit under that height.')
+      expect(store().setHouse({ height: 4.6 })).toBe(true)
+    })
+
+    it('adds and removes doors but keeps the last one', () => {
+      expect(store().addOpening('door')).toBe(true)
+      const id = store().selectedOpeningId!
+      expect(store().house.openings.find((o) => o.id === id)).toMatchObject({ kind: 'door', sill: 0, height: 2.1 })
+      expect(store().removeOpening('door')).toBe(true)
+      expect(store().removeOpening(id)).toBe(false)
+      expect(store().notice).toBe('The house needs at least one door.')
+      expect(store().undo()).toBe(true)
+      expect(store().undo()).toBe(true)
+      expect(store().selectedOpeningId).toBeNull()
     })
 
     it('updateOpening validates the result', () => {
@@ -599,7 +620,7 @@ describe('undo history', () => {
     ['updateFlight', withFlight, (s) => s.updateFlight(tid(), fid(), { offset: 0.2, width: 1 })],
     ['removeFlight', withFlight, (s) => s.removeFlight(tid(), fid())],
     ['setHouse', null, (s) => s.setHouse({ width: 9 })],
-    ['addWindow', () => store().removeOpening('win-2'), (s) => s.addWindow()],
+    ['addOpening', () => store().removeOpening('win-2'), (s) => s.addOpening('window')],
     ['updateOpening', null, (s) => s.updateOpening('win-1', { sill: 1.1, height: 1 })],
     ['removeOpening', null, (s) => s.removeOpening('win-1')],
     [
@@ -1382,8 +1403,8 @@ describe('loadDesign', () => {
     expect(store().terraces.map((t) => t.id)).toContain('t701')
     store().addFlight('t700', 1)
     expect(store().terraces.find((t) => t.id === 't700')!.flights.map((f) => f.id)).toContain('f701')
-    expect(store().addWindow()).toBe(true)
-    expect(store().house.openings.map((o) => o.id)).toContain('w801')
+    expect(store().addOpening('window')).toBe(true)
+    expect(store().house.openings.map((o) => o.id)).toContain('w1')
   })
 })
 

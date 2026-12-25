@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { addPoint, closeError, removeLastPoint, startDraw, tryClose, type DrawError, type DrawState } from '../plot/draw'
 import { isUprightRectangle, bounds, EPS, edgeLengths, rectangle, setEdgeLength, snapPoint, type Point } from '../plot/geometry'
-import { fitHouseToEdge, houseForNewBoundary, defaultHouse, openingsError } from '../house/house'
+import { fitHouseToEdge, houseForNewBoundary, defaultHouse, newOpening, openingsError, openingTooHigh } from '../house/house'
 import { newTerrace, terraceError, terracesOutside, type TerraceError } from '../terrain/terraces'
 import type { CatalogueId, GardenObject, Item, Plant } from '../objects/types'
 import { AREA_LABELS, BED_HEIGHT_LIMITS, movedOutline, newArea } from '../areas/areas'
@@ -43,8 +43,6 @@ export type View = 'orbit' | 'top' | 'walk'
 export type OrbitPose = { position: [number, number, number]; target: [number, number, number] }
 
 const FLIGHT_WIDTH = 1.2
-const WINDOW_SIZE = 1.2
-const WINDOW_SILL = 0.9
 
 export type PlotData = {
   boundary: Point[]
@@ -65,12 +63,14 @@ export type PlotData = {
   ponds: Pond[]
   lines: Line[]
   objects: GardenObject[]
-  /** At most one of the five selections is set. */
+  /** At most one of the six selections is set. */
   selectedTerraceId: string | null
   selectedAreaId: string | null
   selectedLineId: string | null
   selectedPondId: string | null
   selectedObjectId: string | null
+  /** A door or window of the house. */
+  selectedOpeningId: string | null
   /** The kind of area being drawn in draw-area mode. */
   drawAreaType: AreaType | null
   /** The kind of line being drawn in draw-line mode. */
@@ -185,9 +185,12 @@ export type PlotActions = {
   removeFlight(terraceId: string, flightId: string): void
 
   setHouse(patch: Partial<Pick<House, 'edgeIndex' | 'offset' | 'width' | 'depth' | 'height'>>): boolean
-  addWindow(): boolean
+  /** Add a door or window in the first free space and select it; false with a notice if the wall is full. */
+  addOpening(kind: Opening['kind']): boolean
   updateOpening(id: string, patch: Partial<Pick<Opening, 'offset' | 'width' | 'height' | 'sill'>>): boolean
+  /** Refused, with a notice, for the last door. */
   removeOpening(id: string): boolean
+  selectOpening(id: string | null): void
 
   /** Get the tape measure out, clearing the selection. Refused (false) while drawing, walking, dragging or confirming a boundary. */
   startMeasure(): boolean
@@ -239,7 +242,7 @@ export type PlotActions = {
 
 export type PlotStore = PlotData & PlotActions
 
-const NO_SELECTION = { selectedTerraceId: null, selectedAreaId: null, selectedLineId: null, selectedPondId: null, selectedObjectId: null } as const
+const NO_SELECTION = { selectedTerraceId: null, selectedAreaId: null, selectedLineId: null, selectedPondId: null, selectedObjectId: null, selectedOpeningId: null } as const
 
 export function initialPlotState(): PlotData {
   const boundary = rectangle(10, 8)
@@ -326,7 +329,6 @@ function freeNumber(named: { name: string }[], prefix: string): number {
 
 let terraceCounter = 0
 let flightCounter = 0
-let windowCounter = 2
 let plantCounter = 0
 let itemCounter = 0
 let areaCounter = 0
@@ -370,7 +372,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
   const restore = (step: ReturnType<typeof undoStep>): boolean => {
     if (!step) return false
     const { design, history } = step
-    const { selectedTerraceId, selectedAreaId, selectedLineId, selectedPondId, selectedObjectId } = get()
+    const { selectedTerraceId, selectedAreaId, selectedLineId, selectedPondId, selectedObjectId, selectedOpeningId } = get()
     const kept = (id: string | null, list: { id: string }[]) => (id !== null && list.some((x) => x.id === id) ? id : null)
     set({
       ...design,
@@ -381,13 +383,14 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       selectedAreaId: kept(selectedAreaId, design.areas),
       selectedLineId: kept(selectedLineId, design.lines),
       selectedPondId: kept(selectedPondId, design.ponds),
-      selectedObjectId: kept(selectedObjectId, design.objects)
+      selectedObjectId: kept(selectedObjectId, design.objects),
+      selectedOpeningId: kept(selectedOpeningId, design.house.openings)
     })
     return true
   }
 
   const applyBoundary = (boundary: Point[]) =>
-    edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, ...idle })
+    edit({ boundary, house: houseForNewBoundary(boundary, get().house), pendingBoundary: null, selectedOpeningId: null, ...idle })
 
   /** The terraces, areas, ponds (with the plants in them), lines and objects that `boundary` would leave outside. */
   const stranded = (boundary: Point[]): { id: string; name: string }[] => {
@@ -625,7 +628,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setSnapStep: (snapStep) => set({ snapStep }),
 
     startDrawing: () =>
-      set({ ...idle, mode: 'draw-plot', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedLineId: null, selectedPondId: null, selectedObjectId: null }),
+      set({ ...idle, mode: 'draw-plot', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedLineId: null, selectedPondId: null, selectedObjectId: null, selectedOpeningId: null }),
     cancelDrawing: () => set({ ...idle, ...(drawsWithNotice(get().mode) ? { notice: null } : {}) }),
 
     drawClick(p) {
@@ -704,6 +707,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         selectedLineId: kept(selectedLineId),
         selectedPondId: kept(selectedPondId),
         selectedObjectId: kept(selectedObjectId),
+        selectedOpeningId: null,
         pendingBoundary: null,
         ...idle
       })
@@ -716,7 +720,7 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     setNotice: (notice) => set({ notice }),
 
     startTerrace: () =>
-      set({ ...idle, mode: 'draw-terrace', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedLineId: null, selectedPondId: null, selectedObjectId: null }),
+      set({ ...idle, mode: 'draw-terrace', draft: startDraw(), pendingBoundary: null, selectedAreaId: null, selectedLineId: null, selectedPondId: null, selectedObjectId: null, selectedOpeningId: null }),
     selectTerrace: (selectedTerraceId) => set({ ...NO_SELECTION, selectedTerraceId, history: endedGroup(get().history) }),
     updateTerrace: (id, patch, group) => mapTerrace(id, (t) => ({ ...t, ...patch }), group),
 
@@ -1026,28 +1030,35 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
         set({ notice: 'The door and windows would not fit.' })
         return false
       }
+      if (next.height < house.height && fitted.openings.some((o) => openingTooHigh(fitted, o))) {
+        set({ notice: 'The door and windows would not fit under that height.' })
+        return false
+      }
       edit({ house: fitted })
       return true
     },
 
-    addWindow() {
+    addOpening(kind) {
       const { house } = get()
-      const fits = (offset: number) =>
-        offset + WINDOW_SIZE <= house.width + EPS &&
-        house.openings.every((o) => offset + WINDOW_SIZE <= o.offset + EPS || o.offset + o.width <= offset + EPS)
-      const offset = [0, ...house.openings.map((o) => o.offset + o.width)].sort((a, b) => a - b).find(fits)
-      if (offset === undefined) return false
-      const opening: Opening = {
-        id: `w${++windowCounter}`,
-        kind: 'window',
-        offset,
-        width: WINDOW_SIZE,
-        height: WINDOW_SIZE,
-        sill: WINDOW_SILL
+      let n = 0
+      let id: string
+      do id = `${kind === 'door' ? 'd' : 'w'}${++n}`
+      while (house.openings.some((o) => o.id === id))
+      const opening = newOpening(house, kind, id)
+      if (opening === null) {
+        set({ notice: `There is no room on the wall for another ${kind}.` })
+        return false
       }
-      edit({ house: { ...house, openings: [...house.openings, opening] } })
+      edit({ house: { ...house, openings: [...house.openings, opening] }, ...NO_SELECTION, selectedOpeningId: id })
       return true
     },
+
+    selectOpening: (id) =>
+      set({
+        ...NO_SELECTION,
+        selectedOpeningId: id !== null && get().house.openings.some((o) => o.id === id) ? id : null,
+        history: endedGroup(get().history)
+      }),
 
     updateOpening(id, patch) {
       const { house } = get()
@@ -1056,6 +1067,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       const next = { ...current, ...patch }
       if (next.width <= 0 || next.height <= 0 || next.sill < 0) return false
       if (next.kind === 'door' && next.sill !== 0) return false
+      if (openingTooHigh(house, next) && next.sill + next.height > current.sill + current.height + EPS) {
+        set({ notice: 'That would reach above the top of the wall.' })
+        return false
+      }
       const updated = { ...house, openings: house.openings.map((o) => (o.id === id ? next : o)) }
       if (openingsError(updated) !== null) {
         set({ notice: 'That opening would overlap another or leave the wall.' })
@@ -1068,8 +1083,13 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     removeOpening(id) {
       const { house } = get()
       const opening = house.openings.find((o) => o.id === id)
-      if (!opening || opening.kind === 'door') return false
-      edit({ house: { ...house, openings: house.openings.filter((o) => o.id !== id) } })
+      if (!opening) return false
+      const openings = house.openings.filter((o) => o.id !== id)
+      if (!openings.some((o) => o.kind === 'door')) {
+        set({ notice: 'The house needs at least one door.' })
+        return false
+      }
+      edit({ house: { ...house, openings }, ...(get().selectedOpeningId === id ? { selectedOpeningId: null } : {}) })
       return true
     },
 
@@ -1212,7 +1232,6 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
     loadDesign(d) {
       terraceCounter = Math.max(terraceCounter, highestId(d.terraces.map((t) => t.id), 't'))
       flightCounter = Math.max(flightCounter, highestId(d.terraces.flatMap((t) => t.flights.map((f) => f.id)), 'f'))
-      windowCounter = Math.max(windowCounter, highestId(d.house.openings.map((o) => o.id), 'w'))
       plantCounter = Math.max(plantCounter, highestId(d.objects.map((o) => o.id), 'p'))
       itemCounter = Math.max(itemCounter, highestId(d.objects.map((o) => o.id), 'i'))
       areaCounter = Math.max(areaCounter, highestId(d.areas.map((a) => a.id), 'a'))

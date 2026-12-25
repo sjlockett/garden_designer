@@ -89,8 +89,8 @@ A Windows desktop app for designing a garden in 3D. You lay out the plot, place 
   - The 50 most common UK garden plants, on top of silver birch, lavender, hosta and tree fern, which are in the app now.
   - Each plant has its own 3D model, made in code (`src/renderer/scene/plantModels/`), at three levels of detail: full close up, lighter in the middle distance and very light far away. The app picks the level from the plant's size on screen, within a fixed limit on full and middle models.
   - Still to do: the 50 models, then search, filters and plant details.
-- **House: place doors and windows where you want**, by dragging them on the wall in the 3D view as well as typing their position (asked for 2026-12-25)
-- **House in red brick** (asked for 2026-12-25)
+- **House in red brick, with doors and windows you place yourself** — done (2026-12-25)
+  - Drag a door or window over the garden wall in the 3D view, or type its position. Windows can go upstairs, and there can be more than one door. Only the wall facing the garden has them.
 - Fountains and streams, lighting at night, day/night cycle
 - Importing your own 3D models (.glb)
 - More realistic visual style

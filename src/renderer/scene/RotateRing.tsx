@@ -5,7 +5,8 @@ import type { Point } from '../plot/geometry'
 import { edgesFor } from '../objects/derived'
 import { itemAlong } from '../objects/items'
 import { conflicts, footprintsOf, noWorse } from '../objects/placement'
-import type { Item } from '../objects/types'
+import { canTurn } from '../objects/plant'
+import type { Item, Plant } from '../objects/types'
 import { designOf, usePlotStore } from '../state/plotStore'
 import { DRAG_THRESHOLD_PX, ringHeight, ringRadius, ringRotation } from './objectDrag'
 import { rayFromPointer, startPointerSession, type Controls, type ObjectOverride } from './objectInteraction'
@@ -23,7 +24,7 @@ function ringGeometry(radius: number, width: number): RingGeometry {
 }
 
 /**
- * A flat ring around the selected item, of any type. Drag it to turn the item in 15° steps (preview via `onPreview`);
+ * A flat ring around the selected item, or a flat plant. Drag it to turn the item in 15° steps (preview via `onPreview`);
  * release sets the rotation (one undo step), or the store refuses and says why. Escape or a lost pointer cancels.
  */
 export function RotateRing({ override, onPreview }: {
@@ -33,14 +34,14 @@ export function RotateRing({ override, onPreview }: {
 }) {
   const item = usePlotStore((s) => {
     const o = s.objects.find((x) => x.id === s.selectedObjectId)
-    return o !== undefined && o.kind === 'item' ? o : null
+    return o !== undefined && canTurn(o) ? o : null
   })
   if (item === null) return null
   return <Ring key={item.id} item={item} override={override?.id === item.id ? override : null} onPreview={onPreview} />
 }
 
 function Ring({ item, override, onPreview }: {
-  item: Item
+  item: Item | Plant
   override: ObjectOverride | null
   onPreview: (o: ObjectOverride | null) => void
 }) {
@@ -56,14 +57,15 @@ function Ring({ item, override, onPreview }: {
   const cancelRef = useRef<(() => void) | null>(null)
 
   const centre: Point = override?.position ?? item.position
-  const rotation = override?.rotation ?? item.rotation
+  const turned = item.rotation ?? 0
+  const rotation = override?.rotation ?? turned
   const radius = ringRadius(item)
   // At the preview position during a drag, so the ring follows the item across terrace levels.
   const y = useMemo(
     () => ringHeight(ground, edges, item, override === null ? null : { position: centre, rotation }),
     [ground, edges, item, override === null, centre.x, centre.z, rotation]
   )
-  const along = itemAlong({ ...item, rotation })
+  const along = itemAlong({ rotation })
 
   const geometry = useMemo(() => ringGeometry(radius, width), [radius, width])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -101,7 +103,7 @@ function Ring({ item, override, onPreview }: {
     const edges = edgesFor(design)
     const footprints = footprintsOf(design, edges)
     const before = conflicts(design, edges, item, item.id, footprints)
-    let current = item.rotation
+    let current = turned
     let shown = false
 
     // Null when the session ended at once (no capture), so the ref never holds a dead session.
@@ -110,7 +112,7 @@ function Ring({ item, override, onPreview }: {
         if (movedPx < DRAG_THRESHOLD_PX) return
         const p = onPlane(rayFromPointer(gl.domElement, get().camera, ev))
         if (p === null) return
-        const next = ringRotation(item.position, press, p, item.rotation)
+        const next = ringRotation(item.position, press, p, turned)
         if (shown && next === current) return
         current = next
         shown = true
@@ -120,9 +122,9 @@ function Ring({ item, override, onPreview }: {
       end(how, movedPx) {
         cancelRef.current = null
         onPreview(null)
-        if (how === 'up' && movedPx >= DRAG_THRESHOLD_PX && current !== item.rotation) {
+        if (how === 'up' && movedPx >= DRAG_THRESHOLD_PX && current !== turned) {
           // The store re-checks and, if the item can't turn there, refuses with the conflict notice.
-          usePlotStore.getState().setItemRotation(item.id, current)
+          usePlotStore.getState().setRotation(item.id, current)
         }
       }
     })

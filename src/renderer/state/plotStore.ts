@@ -15,7 +15,7 @@ import { movedPond, plantsIn, plantsLost, pondConflictMessage, pondConflicts, po
 import type { Pond } from '../ponds/types'
 import type { TapePoint } from '../measure/tape'
 import { catalogueIdOf, isPlant, labelOf, newObjectFor } from '../objects/catalogue'
-import { PLANT_LIMITS } from '../objects/plant'
+import { canTurn, PLANT_LIMITS } from '../objects/plant'
 import { ITEM_SPECS } from '../objects/items'
 import {
   conflictMessage,
@@ -213,7 +213,8 @@ export type PlotActions = {
    * `snap` (default true) snaps the point; typed positions pass `{ snap: false }`.
    */
   moveObject(id: string, p: Point, opts?: { snap?: boolean }): boolean
-  setItemRotation(id: string, degrees: number): boolean
+  /** Turns an item or a flat plant. */
+  setRotation(id: string, degrees: number): boolean
   updatePlant(id: string, patch: Partial<Pick<Plant, 'height' | 'spread' | 'form'>>): boolean
   /** Only the sizes the item's spec lists as editable, each within its range; a round item keeps depth = width. */
   updateItem(id: string, patch: Partial<Pick<Item, 'width' | 'depth' | 'height'>>): boolean
@@ -1168,10 +1169,10 @@ export const usePlotStore = create<PlotStore>()((set, get) => {
       return changeObject(id, (o) => ({ ...o, position }))
     },
 
-    setItemRotation(id, degrees) {
+    setRotation(id, degrees) {
       if (!Number.isFinite(degrees)) return false
       const rotation = (((degrees % 360) + 360) % 360) + 0
-      return changeObject(id, (o) => (o.kind === 'item' ? { ...o, rotation } : null))
+      return changeObject(id, (o) => (canTurn(o) ? { ...o, rotation } : null))
     },
 
     updatePlant(id, patch) {

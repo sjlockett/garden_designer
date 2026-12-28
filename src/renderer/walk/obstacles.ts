@@ -1,5 +1,5 @@
 import { solidFootprints } from '../objects/items'
-import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
+import { flatOutline, isFlat, PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { platformsFor } from '../areas/heights'
 import { onDeck, pondShapesFor } from '../ponds/shape'
 import { blockingQuads } from '../lines/path'
@@ -27,7 +27,7 @@ export const WALK_RADIUS = 0.25
 /**
  * Everything that stops the walker: each plot boundary edge, and the outline of each retaining
  * wall's footprint (front face on the wall line, back face 0.2 m towards the higher side, and the
- * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the edges of each pond where no deck covers them, the sides of each fence, garden wall and hedge that blocks, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller. The house stands outside the plot, so the boundary already keeps the walker out.
+ * two end caps), the sides of each raised bed, the edges of a deck too high to step off, the edges of each pond where no deck covers them, the sides of each fence, garden wall and hedge that blocks, the sides of each item's solid footprints, and a 12-sided circle of 0.7 x crown radius for each plant 0.6 m or taller (the sides of a flat one). The house stands outside the plot, so the boundary already keeps the walker out.
  */
 export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
   const { boundary } = design
@@ -61,6 +61,9 @@ export function walkObstacles(design: Design, edges: DerivedEdges): Segment[] {
       for (const c of solidFootprints(o)) {
         for (let i = 0; i < c.length; i++) segments.push({ a: c[i], b: c[(i + 1) % c.length] })
       }
+    } else if (plantBlocks(o) && isFlat(o)) {
+      const c = flatOutline(o)
+      c.forEach((a, i) => segments.push({ a, b: c[(i + 1) % c.length] }))
     } else if (plantBlocks(o)) {
       const r = plantCrownRadius(o) * PLANT_BLOCK_FRACTION
       const ring = Array.from({ length: PLANT_SIDES }, (_, i) => {

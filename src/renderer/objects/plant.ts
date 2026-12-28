@@ -1,5 +1,7 @@
 import type { Point } from '../plot/geometry'
-import type { Plant, PlantForm } from './types'
+import { itemAlong } from './items'
+import { SPECIES } from './species'
+import type { GardenObject, Item, Plant, PlantForm } from './types'
 
 export const PLANT_FORMS: Record<PlantForm, { label: string; height: number; spread: number }> = {
   tree: { label: 'Tree', height: 5, spread: 3 },
@@ -23,5 +25,20 @@ export function newPlant(id: string, n: number, position: Point, form: PlantForm
 }
 
 export const plantCrownRadius = (p: Plant): number => p.spread / 2
+
+/** How deep a plant is against its spread: 1 for all but flat ones. */
+const flatness = (p: Plant): number => (p.species === undefined ? 1 : (SPECIES[p.species].flat ?? 1))
+export const plantDepth = (p: Plant): number => p.spread * flatness(p)
+/** True for a plant trained to a flat panel, which can be turned to face a way. */
+export const isFlat = (p: Plant): boolean => flatness(p) < 1
+/** True for anything that can be turned. */
+export const canTurn = (o: GardenObject): o is Item | Plant => o.kind === 'item' || isFlat(o)
+
+/** The outline of a flat plant on the ground. */
+export function flatOutline(p: Plant): Point[] {
+  const { x, z } = itemAlong({ rotation: p.rotation ?? 0 })
+  const [u, v] = [p.spread / 2, plantDepth(p) / 2]
+  return [[-u, -v], [u, -v], [u, v], [-u, v]].map(([a, b]) => ({ x: p.position.x + x * a - z * b, z: p.position.z + z * a + x * b }))
+}
 
 export const plantBlocks = (p: Plant): boolean => p.height >= PLANT_BLOCK_HEIGHT

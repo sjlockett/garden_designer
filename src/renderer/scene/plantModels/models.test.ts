@@ -7,8 +7,8 @@ import { MODELS, plantGeometry, triangles } from './index'
 /** The most triangles a model may have at each level of detail. */
 const BUDGET = [32_000, 9_500, 1_700]
 
-it('there are 50 plants on top of the first four, each at a size the app allows', () => {
-  expect(SPECIES_IDS).toHaveLength(54)
+it('there are 57 plants, each at a size the app allows', () => {
+  expect(SPECIES_IDS).toHaveLength(57)
   expect(Object.keys(MODELS).sort()).toEqual([...SPECIES_IDS].sort())
   for (const id of SPECIES_IDS) {
     expect(SPECIES[id].height).toBeLessThan(PLANT_LIMITS.height[1])
@@ -23,10 +23,12 @@ describe.each(SPECIES_IDS)('the %s', (species) => {
   it.each<Detail>([0, 1, 2])('at detail %i stands on the ground at its stated size, within its budget', (detail) => {
     const g = plantGeometry(species, detail)
     const { min, max } = g.boundingBox!
-    const size = [((max.x - min.x + (max.z - min.z)) / 2 / spread).toFixed(2), (max.y / height).toFixed(2), triangles(g)]
+    /** Across, against what it should be: a flat plant is thin from front to back. */
+    const across = (max.x - min.x + (max.z - min.z)) / (spread * (1 + (SPECIES[species].flat ?? 1)))
+    const size = [across.toFixed(2), (max.y / height).toFixed(2), triangles(g)]
     expect(min.y / height, `${size}`).toBeGreaterThan(-0.12)
     expect(Math.abs(max.y / height - 1), `${size}`).toBeLessThan(0.12)
-    expect(Math.abs((max.x - min.x + (max.z - min.z)) / 2 / spread - 1), `${size}`).toBeLessThan(0.15)
+    expect(Math.abs(across - 1), `${size}`).toBeLessThan(0.15)
     expect(triangles(g)).toBeLessThan(BUDGET[detail])
     for (const name of ['position', 'normal', 'color']) expect((g.getAttribute(name).array as Float32Array).every(Number.isFinite)).toBe(true)
     // The same every time.

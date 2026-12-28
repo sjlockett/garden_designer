@@ -138,7 +138,8 @@ export function stressDesign(): Design {
     const species = form === 'grass' ? [] : SPECIES_IDS.filter((s) => SPECIES[s].form === form)
     const plant = newPlant(`p${n}`, n, { x, z }, form)
     // Every real plant takes its turn; the grasses stay generic.
-    objects.push({ ...plant, ...(species.length > 0 ? { species: species[Math.floor(n / 4) % species.length] } : {}), height, spread })
+    const real = species.length > 0 ? species[Math.floor(n / 4) % species.length] : undefined
+    objects.push({ ...plant, ...(real === undefined ? {} : { species: real }), height, spread, ...(real !== undefined && SPECIES[real].flat !== undefined ? { rotation: 0 } : {}) })
   }
 
   return {

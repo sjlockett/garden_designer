@@ -1176,8 +1176,8 @@ describe('objects', () => {
     const id = obj().id
     expect(store().updateItem(id, { width: 2 })).toBe(true)
     expect(store().moveObject(id, { x: -2, z: -1 })).toBe(true)
-    expect(store().setItemRotation(id, 5)).toBe(true)
-    expect(store().setItemRotation(id, 0)).toBe(true)
+    expect(store().setRotation(id, 5)).toBe(true)
+    expect(store().setRotation(id, 0)).toBe(true)
     place('shrub', { x: -4.2, z: -0.8 })
     expect(store().moveObject(id, { x: -3.8, z: -1 })).toBe(false)
     expect(store().notice).toBe('That spot is on a plant.')
@@ -1249,7 +1249,7 @@ describe('objects', () => {
 
   it('typed rotation is kept unsnapped', () => {
     place('bench', { x: 0, z: 0 })
-    expect(store().setItemRotation(obj().id, 37)).toBe(true)
+    expect(store().setRotation(obj().id, 37)).toBe(true)
     expect(obj()).toMatchObject({ rotation: 37 })
   })
 
@@ -1320,7 +1320,7 @@ describe('objects', () => {
     const cases: [string, () => void][] = [
       ['placeObject', () => place('shrub', { x: 2, z: 2 })],
       ['moveObject', () => store().moveObject(obj().id, { x: 3, z: 3 })],
-      ['setItemRotation', () => store().setItemRotation(obj(1).id, 90)],
+      ['setRotation', () => store().setRotation(obj(1).id, 90)],
       ['updatePlant', () => store().updatePlant(obj().id, { spread: 1.2 })],
       ['updateItem', () => store().updateItem(obj(1).id, { width: 2 })],
       ['duplicateObject', () => store().duplicateObject(obj().id)],

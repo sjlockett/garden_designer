@@ -1,6 +1,6 @@
 import { lineShapesFor } from '../lines/path'
 import { ITEM_SPECS, itemAlong, overallFootprint, solidFootprints } from '../objects/items'
-import { plantBlocks, plantCrownRadius } from '../objects/plant'
+import { canTurn, flatOutline, isFlat, plantBlocks, plantCrownRadius, plantDepth } from '../objects/plant'
 import type { GardenObject } from '../objects/types'
 import { bounds, distanceToSegment, pointInPolygon, polygonsOverlap, polygonWithin, type Bounds, type Point } from '../plot/geometry'
 import { surroundOf } from '../ponds/shape'
@@ -28,6 +28,7 @@ export function barriersFor(design: Design, edges: DerivedEdges, id: string): Ba
   for (const o of design.objects) {
     if (o.id === id) continue
     if (o.kind === 'item') solidFootprints(o).forEach((f) => add(f))
+    else if (plantBlocks(o) && isFlat(o)) add(flatOutline(o))
     else if (plantBlocks(o)) out.push({ centre: o.position, radius: plantCrownRadius(o) })
   }
   return out
@@ -38,13 +39,13 @@ const TOUCH = 1e-6
 
 /** The gap on each of the object's four sides; a side with nothing ahead has none. */
 export function gapsAround(o: GardenObject, boundary: Point[], barriers: Barrier[]): Gap[] {
-  const round = o.kind === 'plant' || ITEM_SPECS[o.type].round === true
-  const along = o.kind === 'item' ? itemAlong(o) : { x: 1, z: 0 }
+  const round = o.kind === 'plant' ? !isFlat(o) : ITEM_SPECS[o.type].round === true
+  const along = canTurn(o) ? itemAlong({ rotation: o.rotation ?? 0 }) : { x: 1, z: 0 }
   const across = { x: -along.z, z: along.x }
   const hu = (o.kind === 'plant' ? o.spread : o.width) / 2
-  const hv = (o.kind === 'plant' ? o.spread : o.depth) / 2
+  const hv = (o.kind === 'plant' ? plantDepth(o) : o.depth) / 2
   const c = o.position
-  const own = round ? null : overallFootprint(o as Exclude<GardenObject, { kind: 'plant' }>)
+  const own = round ? null : o.kind === 'plant' ? flatOutline(o) : overallFootprint(o)
 
   const seen = barriers.filter((b) => {
     if ('centre' in b) {

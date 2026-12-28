@@ -6,8 +6,8 @@ import { plantMaterial, type Detail } from './plantModels/builder'
 import { isMade, MODELS, plantGeometry, triangles } from './plantModels'
 
 export type PlantState = 'normal' | 'selected' | 'flagged' | 'invalid'
-/** A real plant as it stands: `base` is the point on the ground under it. */
-export type StandingPlant = { id: string; species: SpeciesId; base: Vec3; height: number; spread: number; state: PlantState }
+/** A real plant as it stands: `base` is the point on the ground under it. `turn` (radians) is set for flat ones. */
+export type StandingPlant = { id: string; species: SpeciesId; base: Vec3; height: number; spread: number; state: PlantState; turn?: number }
 
 /** Tints that multiply the model's own colours, so they go above 1 to show on dark leaves. */
 const TINT: Record<PlantState, [number, number, number]> = { normal: [1, 1, 1], selected: [2.6, 2, 0.5], flagged: [2.6, 0.7, 0.4], invalid: [3, 0.3, 0.3] }
@@ -26,8 +26,8 @@ function describe(p: StandingPlant, detail: Detail): Entry {
   const model = MODELS[p.species]
   const vary = lightnessVariation(p.id)
   scratch.position.set(p.base.x, p.base.y, p.base.z)
-  // Turned by its id, so neighbours of one kind don't look like copies.
-  scratch.rotation.set(0, vary * 1000, 0)
+  // Unless it is flat, it is turned by its id, so neighbours of one kind don't look like copies.
+  scratch.rotation.set(0, p.turn ?? vary * 1000, 0)
   scratch.scale.set(p.spread / model.spread, p.height / model.height, p.spread / model.spread)
   scratch.updateMatrix()
   const [r, g, b] = TINT[p.state]

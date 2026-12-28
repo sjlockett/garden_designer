@@ -166,7 +166,8 @@ function readObject(f: Fields): GardenObject {
     const spread = size(f['spread'])
     if (f['species'] === undefined) return { ...base, kind: 'plant', form: oneOf(f['form'], FORMS), spread }
     const species = oneOf(f['species'], SPECIES_KNOWN)
-    return { ...base, kind: 'plant', form: SPECIES[species].form, species, spread }
+    const { form, flat } = SPECIES[species]
+    return { ...base, kind: 'plant', form, species, spread, ...(flat === undefined ? {} : { rotation: num(f['rotation']) }) }
   }
   return { ...base, kind: 'item', type: oneOf(f['type'], ITEMS), rotation: num(f['rotation']), width: size(f['width']), depth: size(f['depth']) }
 }

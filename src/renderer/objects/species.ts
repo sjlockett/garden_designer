@@ -3,8 +3,8 @@ import type { PlantForm } from './types'
 export const SPECIES_GROUPS = ['Trees', 'Shrubs', 'Climbers', 'Flowers', 'Bulbs', 'Grasses and ferns'] as const
 export type SpeciesGroup = (typeof SPECIES_GROUPS)[number]
 
-/** A real plant. `form` decides the rules it follows; sizes are typical ones in a UK garden, in metres. */
-export type Species = { label: string; latin: string; group: SpeciesGroup; form: PlantForm; height: number; spread: number }
+/** A real plant. `form` decides the rules it follows; sizes are typical ones in a UK garden, in metres. `flat` is for a plant trained to a flat panel: its depth as a part of its spread. */
+export type Species = { label: string; latin: string; group: SpeciesGroup; form: PlantForm; height: number; spread: number; flat?: number }
 
 /** Common UK garden plants. The ids are saved in garden files, so never change or reuse one. */
 const LIST = {
@@ -20,6 +20,8 @@ const LIST = {
   olive: { label: 'Olive', latin: 'Olea europaea', group: 'Trees', form: 'tree', height: 3, spread: 2 },
   bay: { label: 'Bay', latin: 'Laurus nobilis', group: 'Trees', form: 'tree', height: 2, spread: 0.95 },
   leylandii: { label: 'Leyland cypress', latin: 'Cupressus × leylandii', group: 'Trees', form: 'tree', height: 6, spread: 2.4 },
+  'photinia-tree': { label: 'Photinia Red Robin tree', latin: "Photinia × fraseri 'Red Robin'", group: 'Trees', form: 'tree', height: 3.5, spread: 1.8 },
+  'photinia-pleached': { label: 'Pleached Photinia Red Robin', latin: "Photinia × fraseri 'Red Robin'", group: 'Trees', form: 'tree', height: 3.2, spread: 1.5, flat: 0.3 },
   lavender: { label: 'Lavender', latin: 'Lavandula angustifolia', group: 'Shrubs', form: 'shrub', height: 0.6, spread: 0.8 },
   rose: { label: 'Rose', latin: 'Rosa', group: 'Shrubs', form: 'shrub', height: 1.2, spread: 1 },
   hydrangea: { label: 'Hydrangea', latin: 'Hydrangea macrophylla', group: 'Shrubs', form: 'shrub', height: 1.4, spread: 1.5 },
@@ -41,6 +43,7 @@ const LIST = {
   wisteria: { label: 'Wisteria', latin: 'Wisteria sinensis', group: 'Climbers', form: 'shrub', height: 2.2, spread: 2 },
   honeysuckle: { label: 'Honeysuckle', latin: 'Lonicera periclymenum', group: 'Climbers', form: 'shrub', height: 2.1, spread: 0.9 },
   ivy: { label: 'Ivy', latin: 'Hedera helix', group: 'Climbers', form: 'shrub', height: 2.1, spread: 0.9 },
+  'star-jasmine': { label: 'Star jasmine', latin: 'Trachelospermum jasminoides', group: 'Climbers', form: 'shrub', height: 2.1, spread: 0.9 },
   hosta: { label: 'Hosta', latin: 'Hosta', group: 'Flowers', form: 'perennial', height: 0.6, spread: 0.9 },
   geranium: { label: 'Hardy geranium', latin: 'Geranium', group: 'Flowers', form: 'perennial', height: 0.45, spread: 0.6 },
   foxglove: { label: 'Foxglove', latin: 'Digitalis purpurea', group: 'Flowers', form: 'perennial', height: 1.5, spread: 0.5 },

@@ -3,6 +3,7 @@ import { InstancedMesh, LatheGeometry, MeshBasicMaterial, Object3D, Vector2 } fr
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { inTheWayFor } from '../objects/derived'
 import { plantBaseHeight } from '../objects/ground'
+import { isFlat, plantDepth } from '../objects/plant'
 import type { Plant, SpeciesId } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import { growCapacity } from './objectInstances'
@@ -12,6 +13,9 @@ import { useEdges, useGround } from './useDesign'
 
 type RealPlant = Plant & { species: SpeciesId }
 const isReal = (o: { kind: string; species?: SpeciesId }): o is RealPlant => o.kind === 'plant' && o.species !== undefined
+
+/** A plant as drawn, and its depth for catching clicks. */
+type Target = StandingPlant & { depth: number }
 
 const scratch = new Object3D()
 const outline = (points: [number, number][]) => new LatheGeometry(points.map(([x, y]) => new Vector2(x, y)), 10)
@@ -31,12 +35,14 @@ export function SpeciesMesh({ onObjectPointerDown, override = null }: { onObject
   const drawn = useMemo(() => new SpeciesPlants(), [])
   useEffect(() => () => drawn.dispose(), [drawn])
 
-  const standing = (p: RealPlant, state: PlantState): StandingPlant => ({
+  const standing = (p: RealPlant, state: PlantState): Target => ({
     id: p.id,
     species: p.species,
     base: { x: p.position.x, y: plantBaseHeight(ground, edges, p), z: p.position.z },
     height: p.height,
     spread: p.spread,
+    depth: plantDepth(p),
+    turn: isFlat(p) ? ((p.rotation ?? 0) * Math.PI) / 180 : undefined,
     state
   })
   const resting = useMemo(
@@ -51,7 +57,7 @@ export function SpeciesMesh({ onObjectPointerDown, override = null }: { onObject
   useLayoutEffect(() => {
     const i = override === null ? -1 : plants.findIndex((x) => x.id === override.id)
     if (override === null || i < 0) return
-    drawn.replace(standing({ ...plants[i], position: override.position }, override.valid ? 'selected' : 'invalid'))
+    drawn.replace(standing({ ...plants[i], position: override.position, rotation: override.rotation ?? plants[i].rotation }, override.valid ? 'selected' : 'invalid'))
     return () => drawn.replace(resting[i])
   }, [drawn, resting, override])
 
@@ -67,7 +73,7 @@ export function SpeciesMesh({ onObjectPointerDown, override = null }: { onObject
 }
 
 /** Unseen stand-ins that catch clicks and drags: the models are full of gaps, and slow to test a ray against. */
-function Targets({ plants, make, onObjectPointerDown }: { plants: StandingPlant[]; make: () => LatheGeometry; onObjectPointerDown?: ObjectPointerDown }) {
+function Targets({ plants, make, onObjectPointerDown }: { plants: Target[]; make: () => LatheGeometry; onObjectPointerDown?: ObjectPointerDown }) {
   const interactive = usePlotStore((s) => objectsInteractive(s.mode, s.view))
   const geometry = useMemo(make, [make])
   const material = useMemo(() => new MeshBasicMaterial(), [])
@@ -82,9 +88,10 @@ function Targets({ plants, make, onObjectPointerDown }: { plants: StandingPlant[
   useLayoutEffect(() => {
     const mesh = ref.current
     if (mesh === null) return
-    plants.forEach(({ base, height, spread }, i) => {
+    plants.forEach(({ base, height, spread, depth, turn = 0 }, i) => {
       scratch.position.set(base.x, base.y, base.z)
-      scratch.scale.set(spread, height, spread)
+      scratch.rotation.set(0, turn, 0)
+      scratch.scale.set(spread, height, depth)
       scratch.updateMatrix()
       mesh.setMatrixAt(i, scratch.matrix)
     })

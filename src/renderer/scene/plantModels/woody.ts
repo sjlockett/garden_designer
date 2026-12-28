@@ -113,6 +113,34 @@ export const leylandii: Make = (d) => {
   return k.finish(6, 2.4)
 }
 
+/** Red Robin's scarlet young shoots over dark leaves. */
+const redRobin = (k: Kit, lumps: Lump[], leaves: number, tufts: number): void => {
+  k.crown(lumps, { count: leaves, length: k.pick(0.11, 0.1, 0.07), width: k.pick(0.4, 0.45, 0.6), colours: ['#2f5a30', '#55803c'], core: '#223f24', droop: 0 })
+  for (const s of k.spots(lumps, k.pick(tufts, Math.ceil(tufts * 0.55), Math.ceil(tufts * 0.22)), -0.6)) tuft(k, s.p, s.n, 6, 0.1, ['#a01f22', '#d6452f'])
+}
+
+export const photiniaTree: Make = (d) => {
+  const k = new Kit(111, d)
+  // A full, upright head on a clear stem.
+  const lumps = dome(k, 1.35, 3.45, 0.9, 16, 0.4)
+  k.trunk(1.8, 0.05, lumps, '#6b5648', 0.02)
+  redRobin(k, lumps, 4600, 420)
+  return k.finish(3.5, 1.8)
+}
+
+export const photiniaPleached: Make = (d) => {
+  const k = new Kit(112, d)
+  // Trained flat: a clipped panel along x on a clear stem of about 1.8 m, on horizontal tiers of branches.
+  const [low, high, half] = [1.95, 3, 0.55]
+  const lumps: Lump[] = []
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 5; col++) {
+    lumps.push({ at: v(-half + (2 * half * col) / 4, low + ((high - low) * row) / 3, k.r(-0.015, 0.015)), wide: 0.2 * k.r(0.96, 1.04), tall: 0.22 * k.r(0.96, 1.04) })
+  }
+  k.stem([v(0, 0, 0), v(0.012, 1, 0.008), v(0, 1.9, 0), v(0, 3, 0)], 0.042, 0.018, '#6b5648')
+  redRobin(k, lumps, 4400, 380)
+  return k.finish(3.2, 1.5)
+}
+
 /** A shrub in leaf to the ground, with something at spots over its outside. */
 const bush = (seed: number, d: Detail, o: { height: number; spread: number; around?: number; count: number; length: number; width: number; colours: Pair; core: string; droop?: number; kind?: 'maple' | 'three' }, spots?: (k: Kit, lumps: Lump[]) => void): BufferGeometry => {
   const k = new Kit(seed, d)
@@ -346,6 +374,20 @@ export const ivy: Make = (d) => {
   const k = new Kit(304, d)
   obelisk(k, 2, 0.26)
   k.crown(climbing(k, 2, 0.42, 14), { count: 3800, length: 0.068, width: 0.42, colours: ['#23492a', '#4f7a3c'], core: '#1b3620', kind: 'three', droop: 0.55 })
+  return k.finish(2.1, 0.9)
+}
+
+export const starJasmine: Make = (d) => {
+  const k = new Kit(305, d)
+  obelisk(k, 2, 0.26)
+  const lumps = climbing(k, 1.98, 0.43, 12)
+  k.crown(lumps, { count: 4300, length: k.pick(0.065, 0.065, 0.05), width: 0.5, colours: ['#2a5630', '#528342'], core: '#264a2a', droop: 0.2 })
+  // Small white pinwheels, in clusters.
+  for (const s of k.spots(lumps, k.pick(150, 105, 90), -0.8)) {
+    for (let i = 0; i < k.pick(3, 2, 1); i++) {
+      k.bloom(s.p.clone().addScaledVector(s.n, 0.02).add(k.jitter(i * 0.018)), s.n.clone().add(k.jitter(0.3)).normalize(), k.pick(0.055, 0.065, 0.085), { petals: 5, open: 0.95, wide: 0.6, colours: ['#fdfcf2', '#ffffff'], eye: '#e9d98a', eyeSize: 0.2 })
+    }
+  }
   return k.finish(2.1, 0.9)
 }
 

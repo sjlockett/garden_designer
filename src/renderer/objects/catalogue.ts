@@ -27,8 +27,8 @@ export const catalogueIdOf = (o: GardenObject): CatalogueId => (o.kind === 'plan
 
 export function newObjectFor(id: CatalogueId, objectId: string, n: number, position: Point): GardenObject {
   if (isSpecies(id)) {
-    const { label, form, height, spread } = SPECIES[id]
-    return { id: objectId, name: `${label} ${n}`, kind: 'plant', form, species: id, position, height, spread }
+    const { label, form, height, spread, flat } = SPECIES[id]
+    return { id: objectId, name: `${label} ${n}`, kind: 'plant', form, species: id, position, height, spread, ...(flat === undefined ? {} : { rotation: 0 }) }
   }
   return isPlantForm(id) ? newPlant(objectId, n, position, id) : newItem(id, objectId, n, position)
 }

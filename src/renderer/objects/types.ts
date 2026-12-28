@@ -3,8 +3,11 @@ import type { Point } from '../plot/geometry'
 
 export type PlantForm = 'tree' | 'shrub' | 'perennial' | 'grass' | 'reeds' | 'lily'
 
-/** `species` is set for a real plant, drawn with its own model; without it the plant is a generic one of its form. */
-export type Plant = { id: string; name: string; kind: 'plant'; form: PlantForm; species?: SpeciesId; position: Point; height: number; spread: number }
+/**
+ * `species` is set for a real plant, drawn with its own model; without it the plant is a generic one of its form.
+ * `rotation` (degrees, as for an item) is only for flat plants, such as pleached trees: see `isFlat`.
+ */
+export type Plant = { id: string; name: string; kind: 'plant'; form: PlantForm; species?: SpeciesId; position: Point; height: number; spread: number; rotation?: number }
 
 export type ItemType =
   | 'bench'

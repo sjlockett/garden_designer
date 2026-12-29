@@ -41,8 +41,9 @@ test('doors and windows drag over the wall, upstairs too', async () => {
   await expect(page.getByTestId('opening-win-1')).toHaveClass(/selected/)
 
   // A door slides along but stays on the ground.
-  await drag('door', -1.5, 1)
-  await expect.poll(async () => (await opening('door')).offset).toBeCloseTo(3.1, 1)
+  // From 4.55 m: -1.55 lands in the middle of a 0.1 m step, so a pixel of mouse rounding can't tip it.
+  await drag('door', -1.55, 1)
+  await expect.poll(async () => (await opening('door')).offset).toBeCloseTo(3.0, 1)
   expect((await opening('door')).sill).toBe(0)
 
   // Onto the other window: refused, and it goes back.

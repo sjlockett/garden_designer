@@ -5,13 +5,15 @@ import { snapPoint, type Point } from '../plot/geometry'
 import { itemLayout, plantBaseHeight } from '../objects/ground'
 import { newObjectFor } from '../objects/catalogue'
 import { conflicts, footprintsOf } from '../objects/placement'
-import type { CatalogueId } from '../objects/types'
+import type { CatalogueId, Plant, SpeciesId } from '../objects/types'
 import { usePlotStore } from '../state/plotStore'
 import { itemParts, type PartMaterial, type PartShape } from './itemParts'
 import { MATERIAL_COLOURS, unitGeometry } from './itemLooks'
 import { plantInstanceTransform } from './objectInstances'
 import { DRAG_THRESHOLD_PX } from './objectDrag'
 import { INVALID_COLOUR, noRaycast, STEM_COLOUR } from './objectInteraction'
+import { MODELS, plantGeometry } from './plantModels'
+import { plantMaterial } from './plantModels/builder'
 import { lilyGeometry, reedGeometry } from './pondPlants'
 import { pickSurface } from './pickSurface'
 import { useDesign, useEdges, useTerrain } from './useDesign'
@@ -56,6 +58,30 @@ export function PlaceTool() {
   )
 }
 
+function SpeciesPreview({ species, plant, y, blocked }: { species: SpeciesId; plant: Plant; y: number; blocked: boolean }) {
+  const { height, spread } = MODELS[species]
+  const material = useMemo(() => {
+    const m = plantMaterial()
+    m.transparent = true
+    m.opacity = 0.75
+    // Drawn in one go: two passes, back then front, would light the backs of the leaves wrongly.
+    m.forceSinglePass = true
+    if (blocked) m.color.setRGB(3, 0.3, 0.3)
+    return m
+  }, [blocked])
+  useLayoutEffect(() => () => material.dispose(), [material])
+  return (
+    <mesh
+      geometry={plantGeometry(species, 1)}
+      material={material}
+      dispose={null}
+      position={[plant.position.x, y, plant.position.z]}
+      scale={[plant.spread / spread, plant.height / height, plant.spread / spread]}
+      raycast={noRaycast}
+    />
+  )
+}
+
 const SHAPES: PartShape[] = ['box', 'cylinder', 'cone', 'gable']
 
 /** The catalogue entry `id`, drawn see-through at `at`; red where it can't go. Never takes pointer events. */
@@ -97,6 +123,9 @@ export function PlacePreview({ id, at }: { id: CatalogueId; at: Point }) {
     <meshStandardMaterial color={blocked ? INVALID_COLOUR : colour} transparent opacity={PREVIEW_OPACITY} depthWrite={false} />
   )
 
+  if (object.kind === 'plant' && object.species !== undefined) {
+    return <SpeciesPreview species={object.species} plant={object} y={plantBaseHeight(design, edges, object)} blocked={blocked} />
+  }
   if (object.kind === 'plant') {
     const { crown, stem } = plantInstanceTransform(object, plantBaseHeight(design, edges, object))
     return (

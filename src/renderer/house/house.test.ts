@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rectangle } from '../plot/geometry'
 import type { House, Opening } from '../terrain/types'
-import { defaultHouse, defaultOpenings, fitHouseToEdge, houseForNewBoundary, houseWall, openingsError } from './house'
+import { defaultHouse, defaultOpenings, fitHouseToEdge, houseForNewBoundary, houseWall, newOpening, openingsError, slideOpening } from './house'
 
 const door = (offset: number, width = 0.9): Opening => ({ id: 'door', kind: 'door', offset, width, height: 2.1, sill: 0 })
 const win = (id: string, offset: number): Opening => ({ id, kind: 'window', offset, width: 1.2, height: 1.2, sill: 0.9 })
@@ -95,9 +95,37 @@ describe('openingsError', () => {
     expect(openingsError(houseWith(10, [door(4), win('win-1', 4.9)]))).toBeNull()
     expect(openingsError(defaultHouse(rectangle(10, 8)))).toBeNull()
   })
-  it('requires exactly one door', () => {
-    const d2 = { ...door(1), id: 'door-2' }
-    expect(openingsError(houseWith(10, [door(5), d2]))).toBe('no-door')
+  it('takes any number of doors', () => {
+    expect(openingsError(houseWith(10, [door(5), { ...door(1), id: 'd1' }]))).toBeNull()
+  })
+  it('lets a window sit above a door', () => {
+    expect(openingsError(houseWith(10, [door(4), { ...win('w1', 4), sill: 2.1 }]))).toBeNull()
+    expect(openingsError(houseWith(10, [door(4), { ...win('w1', 4), sill: 2 }]))).toBe('overlap')
+  })
+})
+
+describe('newOpening', () => {
+  it('fills the ground floor, then the one above, then gives up', () => {
+    let house = houseWith(4, [door(0)])
+    const sills: number[] = []
+    for (let o = newOpening(house, 'window', 'a'); o !== null; o = newOpening(house, 'window', `w${sills.length}`)) {
+      sills.push(o.sill)
+      house = { ...house, openings: [...house.openings, o] }
+    }
+    expect(sills).toEqual([0.9, 0.9, 3.5, 3.5, 3.5])
+    expect(openingsError(house)).toBeNull()
+    expect(newOpening(house, 'door', 'd')).toBeNull()
+  })
+})
+
+describe('slideOpening', () => {
+  const house = houseWith(10, [door(4)])
+  it('snaps, stays on the wall and keeps doors on the ground', () => {
+    const w = win('w1', 1)
+    expect(slideOpening(house, w, 2.04, 3.17, 0.1)).toMatchObject({ offset: expect.closeTo(2), sill: expect.closeTo(3.2) })
+    expect(slideOpening(house, w, 2.04, 3.17, 0)).toMatchObject({ offset: 2.04, sill: 3.17 })
+    expect(slideOpening(house, w, 50, 50, 0.1)).toMatchObject({ offset: expect.closeTo(8.8), sill: expect.closeTo(4.3) })
+    expect(slideOpening(house, door(4), -3, 2, 0.1)).toMatchObject({ offset: 0, sill: 0 })
   })
 })
 
@@ -111,6 +139,10 @@ describe('fitHouseToEdge', () => {
     expect(byId['door'].offset).toBeCloseTo(3.9)
     expect(byId['win-1'].offset).toBeCloseTo(1.675)
     expect(fitted!.openings.map((o) => o.id)).toEqual(['door', 'win-1', 'win-2'])
+  })
+  it('moves an upstairs window only as far as the wall needs, whatever is below it', () => {
+    const fitted = fitHouseToEdge(houseWith(10, [door(5), { ...win('w1', 5), sill: 3 }]), 6)!
+    expect(fitted.openings.map((o) => o.offset)).toEqual([5, 4.8])
   })
   it('returns null when the openings are wider in total than the wall', () => {
     // Door 0.9 + two windows 1.2 = 3.3 m.

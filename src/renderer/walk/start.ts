@@ -2,7 +2,7 @@ import { houseWall } from '../house/house'
 import { onDeck } from '../ponds/shape'
 import { blockingQuads } from '../lines/path'
 import { solidFootprints } from '../objects/items'
-import { PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
+import { flatOutline, isFlat, PLANT_BLOCK_FRACTION, plantBlocks, plantCrownRadius } from '../objects/plant'
 import { bounds, pointInPolygon, type Point } from '../plot/geometry'
 import type { Design } from '../terrain/types'
 import { overlaps, type ObstacleGrid } from './obstacles'
@@ -21,7 +21,9 @@ function insideObject(design: Design, p: Point): boolean {
     o.kind === 'item'
       ? solidFootprints(o).some((f) => pointInPolygon(p, f) !== 'outside')
       : plantBlocks(o) &&
-        Math.hypot(p.x - o.position.x, p.z - o.position.z) < plantCrownRadius(o) * PLANT_BLOCK_FRACTION
+        (isFlat(o)
+          ? pointInPolygon(p, flatOutline(o)) !== 'outside'
+          : Math.hypot(p.x - o.position.x, p.z - o.position.z) < plantCrownRadius(o) * PLANT_BLOCK_FRACTION)
   )
 }
 

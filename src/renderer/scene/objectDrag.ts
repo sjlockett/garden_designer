@@ -1,6 +1,7 @@
 import type { Point } from '../plot/geometry'
-import { itemLayout } from '../objects/ground'
-import type { Item } from '../objects/types'
+import { itemLayout, plantBaseHeight } from '../objects/ground'
+import { plantDepth } from '../objects/plant'
+import type { Item, Plant } from '../objects/types'
 import type { DerivedEdges } from '../terrain/edges'
 import type { Ground } from '../terrain/types'
 
@@ -48,17 +49,19 @@ export const RING_LIFT = 0.03
 export function ringHeight(
   ground: Ground,
   edges: DerivedEdges,
-  item: Item,
+  item: Item | Plant,
   preview: { position: Point; rotation?: number } | null
 ): number {
-  const shown = preview === null ? item : { ...item, position: preview.position, rotation: preview.rotation ?? item.rotation }
-  return itemLayout(ground, edges, shown).baseY + RING_LIFT
+  const position = preview?.position ?? item.position
+  if (item.kind === 'plant') return plantBaseHeight(ground, edges, { ...item, position }) + RING_LIFT
+  return itemLayout(ground, edges, { ...item, position, rotation: preview?.rotation ?? item.rotation }).baseY + RING_LIFT
 }
 
 /** The rotate ring sits this far beyond the item's half size. */
 export const RING_GAP = 0.3
 
-/** Radius of the rotate ring around `item`: clear of its longer side, for any item type. */
-export function ringRadius(item: Pick<Item, 'width' | 'depth'>): number {
+/** Radius of the rotate ring around `item`: clear of its longer side, for any item type or flat plant. */
+export function ringRadius(item: Pick<Item, 'width' | 'depth'> | Plant): number {
+  if ('spread' in item) return Math.max(item.spread, plantDepth(item)) / 2 + RING_GAP
   return Math.max(item.width, item.depth) / 2 + RING_GAP
 }

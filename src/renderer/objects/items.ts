@@ -65,7 +65,7 @@ export function newItem(type: ItemType, id: string, n: number, position: Point):
 }
 
 /** Unit vector along the item's width; rotation is in degrees. */
-export function itemAlong(i: Item): Point {
+export function itemAlong(i: Pick<Item, 'rotation'>): Point {
   const t = (i.rotation * Math.PI) / 180
   return { x: Math.cos(t), z: -Math.sin(t) }
 }

@@ -9,7 +9,8 @@ import { DrawingHelp } from './PlotPanel'
 import { CataloguePanel } from './CataloguePanel'
 import { sizeLabel } from '../objects/catalogue'
 import { ITEM_SPECS } from '../objects/items'
-import { isPondPlant, PLANT_FORMS } from '../objects/plant'
+import { SPECIES } from '../objects/species'
+import { canTurn, isPondPlant, PLANT_FORMS } from '../objects/plant'
 
 const NOT_ACCEPTED = 'That value was not accepted'
 
@@ -100,7 +101,7 @@ function ItemSizeFields({ object }: { object: Item }) {
 }
 
 function ObjectFields({ object }: { object: GardenObject }) {
-  const { moveObject, setItemRotation, updatePlant, duplicateObject, deleteObject } = usePlotStore.getState()
+  const { moveObject, setRotation, updatePlant, duplicateObject, deleteObject } = usePlotStore.getState()
   const { id, position } = object
   // A land plant can't become a pond plant where it stands, or the other way round.
   const forms = (Object.keys(PLANT_FORMS) as PlantForm[]).filter((f) => object.kind === 'plant' && isPondPlant(f) === isPondPlant(object.form))
@@ -136,21 +137,27 @@ function ObjectFields({ object }: { object: GardenObject }) {
           onCommit={(m) => moveObject(id, { x: position.x, z: m }, { snap: false })}
         />
       </label>
+      {canTurn(object) && (
+        <label className="field">
+          Rotation (°)
+          <DegreesInput
+            key={`${id}-rot-${object.rotation}`}
+            value={object.rotation ?? 0}
+            testId="object-rotation"
+            onCommit={(d) => setRotation(id, d)}
+          />
+        </label>
+      )}
       {object.kind === 'item' ? (
-        <>
-          <label className="field">
-            Rotation (°)
-            <DegreesInput
-              key={`${id}-rot-${object.rotation}`}
-              value={object.rotation}
-              testId="object-rotation"
-              onCommit={(d) => setItemRotation(id, d)}
-            />
-          </label>
-          <ItemSizeFields object={object} />
-        </>
+        <ItemSizeFields object={object} />
       ) : (
         <>
+          {object.species !== undefined && (
+            <p className="field" data-testid="plant-latin">
+              Plant <em>{SPECIES[object.species].latin}</em>
+            </p>
+          )}
+          {object.species === undefined && (
           <label className="field">
             Form
             <select
@@ -165,6 +172,7 @@ function ObjectFields({ object }: { object: GardenObject }) {
               ))}
             </select>
           </label>
+          )}
           <label className="field">
             Height
             <LengthInput

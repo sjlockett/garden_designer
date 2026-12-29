@@ -19,6 +19,7 @@ import { HouseMesh } from './HouseMesh'
 import { CameraProbe } from './CameraProbe'
 import { TestProbe } from './TestProbe'
 import { PlantsMesh } from './PlantsMesh'
+import { SpeciesMesh } from './SpeciesMesh'
 import { ItemsMesh } from './ItemsMesh'
 import { MeasureTool } from './MeasureTool'
 import { PlaceTool } from './PlaceTool'
@@ -37,6 +38,7 @@ function Objects() {
   return (
     <>
       <PlantsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
+      <SpeciesMesh onObjectPointerDown={onObjectPointerDown} override={override} />
       <ItemsMesh onObjectPointerDown={onObjectPointerDown} override={override} />
       {mode === 'select' && view !== 'walk' && <RotateRing override={override} onPreview={setRingOverride} />}
       {mode === 'select' && view !== 'walk' && (dragOverride ? <GapLines override={dragOverride} /> : <ItemSizes override={ringOverride} />)}

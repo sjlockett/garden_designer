@@ -50,7 +50,7 @@ test('save a garden, close, and carry on where you left off', async () => {
   await choose('Back garden')
   await page.keyboard.press('Control+s')
   await expect(page).toHaveTitle('Back garden – Garden Designer')
-  expect(JSON.parse(await readFile(join(root, 'Back garden.garden'), 'utf8'))).toMatchObject({ version: 1, design: { groundType: 'gravel' } })
+  expect(JSON.parse(await readFile(join(root, 'Back garden.garden'), 'utf8'))).toMatchObject({ version: 2, design: { groundType: 'gravel' } })
 
   const closed = ended()
   await pressClose()
@@ -76,7 +76,8 @@ test('closing with unsaved changes asks first, after finishing a half-typed fiel
 
   await pressClose()
   const closed = ended()
-  await page.getByTestId('answer-no').click()
+  // The app may be gone before the click reports back; `closed` is the check that it worked.
+  await page.getByTestId('answer-no').click().catch(() => {})
   await closed
   await start()
   await expect(page).toHaveTitle('Untitled garden – Garden Designer')

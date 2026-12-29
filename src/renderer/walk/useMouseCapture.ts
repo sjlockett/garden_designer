@@ -10,17 +10,27 @@ export function useMouseCapture(element: () => HTMLElement | undefined, leave: (
   const captured = useRef(false)
 
   useEffect(() => {
+    let ended = false
+    // Only walking captures the mouse, so whatever holds it when walking ends must let go.
+    const release = (): void => {
+      if (document.pointerLockElement != null) document.exitPointerLock()
+    }
     // Not straight away: in development React mounts everything twice, and undoing the first mount would release a
     // capture that had only just been asked for.
     const timer = setTimeout(() => {
       try {
         const pending: unknown = element()?.requestPointerLock?.()
-        if (pending instanceof Promise) pending.catch(() => {})
+        // Esc pressed before Chromium answers ends walking first; a capture granted after that would be stuck.
+        if (pending instanceof Promise) pending.then(() => ended && release(), () => {})
       } catch {
         // The overlay's prompt covers a refusal.
       }
     }, 0)
-    return () => clearTimeout(timer)
+    return () => {
+      ended = true
+      clearTimeout(timer)
+      release()
+    }
   }, [])
 
   return {

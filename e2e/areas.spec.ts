@@ -256,5 +256,6 @@ test('a raised bed stops the walker; a deck lifts them', async () => {
   await walkForwardUntil((z) => z > 1.5)
   const highest = await page.evaluate(() => (window as unknown as { __top: number }).__top)
   expect(highest).toBeCloseTo(GROUND + 0.1 + 1.65, 1)
-  expect(await cameraY()).toBeGreaterThan(highest)
+  // Back in the orbit view: poll, as the camera probe is only written on the next frame.
+  await expect.poll(cameraY).toBeGreaterThan(highest)
 })

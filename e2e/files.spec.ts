@@ -91,7 +91,10 @@ test('after a crash, unsaved work can be restored and saved', async () => {
   await setGround('soil')
   await expect.poll(async () => (await readdir(join(root, 'data', 'autosave')).catch(() => [])).length, { timeout: 15_000 }).toBe(1)
   const closed = ended()
-  app.process().kill('SIGKILL')
+  // Kill Electron's own main process: on Windows `app.process()` is the cmd.exe that started it, and
+  // killing that leaves the app running (the restart then just brings the old window forward).
+  const pid = await app.evaluate(() => process.pid)
+  process.kill(pid, 'SIGKILL')
   await closed
 
   await start()

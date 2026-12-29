@@ -101,14 +101,15 @@ test('leaving walk mode restores the orbit camera', async () => {
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2, { steps: 10 })
   await page.mouse.up()
-  // Let the orbit damping settle.
+  // Let the orbit damping settle. Compare reads 200 ms apart: two reads in a row can land in the same
+  // frame and look still while the camera is still swinging.
   let before = await cam()
   await expect
     .poll(async () => {
-      const now = await cam()
-      const still = Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z) < 1e-4
-      before = now
-      return still
+      const first = await cam()
+      await page.waitForTimeout(200)
+      before = await cam()
+      return Math.hypot(before.x - first.x, before.y - first.y, before.z - first.z) < 1e-4
     })
     .toBe(true)
   await page.keyboard.press('w')
